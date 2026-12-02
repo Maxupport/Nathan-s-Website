@@ -11,7 +11,12 @@ const json=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:sec
 type Context={params:Promise<{action:string}>};
 export async function GET(request:NextRequest,context:Context) {
   const {action}=await context.params;
-  if(action==='sample')return json({...report([1,1,2,1,2,2,2,2,2,3,2,3,2,3,2,1,2,2],['career','self']),sample:true});
+  if(action==='sample'){
+    const answers=[1,1,2,1,2,2,2,2,2,3,2,3,2,3,2,1,2,2];
+    const sample={...report(answers,['career','self']),sample:true};
+    if(process.env.LIFE_CHECK_COPY_PREVIEW==='true'&&process.env.VERCEL_ENV!=='production'){try{return json(await gateway('copy-sample',{report:sample,answers}));}catch{return json({error:'新版示範報告暫時無法讀取，請稍後再試。'},503);}}
+    return json(sample);
+  }
   if(action==='report') {
     const token=request.headers.get('authorization')?.replace(/^Bearer /,'')||'';
     if(!/^[a-f0-9]{64}$/.test(token))return json({error:'私人連結無效或已過期。'},404);

@@ -26,6 +26,7 @@ function lcAlert_(kind,id){
 }
 function lcFolder_(){var p=PropertiesService.getScriptProperties(),id=p.getProperty('REPORT_FOLDER_ID');if(!id)throw new Error('尚未建立私人報告資料夾。');return lcPrivate_(DriveApp.getFolderById(id));}
 function lcPdfHtml_(report,name,time){
+  if(report.copyVersion)return lcNarrativePdf_(report,name,time);
   var e=lcEscape_,head='<div class="brand">Maxupport <span>生涯擺渡人</span></div>',foot='<div class="foot">MAXUPPORT · YOUR LIFE, AT YOUR PACE</div>';
   var cards=report.dimensions.map(function(d){return '<div class="card"><h2>'+e(d.name)+(d.important?' ✦':'')+'<b>'+e(d.grade)+'</b></h2><p class="muted">'+e(d.label)+(d.estimated?'（依 '+d.answeredCount+' 題估計）':'')+'</p><p>'+e(d.description)+'</p></div>';});
   var actions=report.dimensions.filter(function(d){return (report.priority.length?report.priority:report.strength).indexOf(d.id)>=0;}).map(function(d){return '<h3>'+e(d.name)+'</h3><p>'+e(d.action)+'</p>';}).join('');
@@ -54,7 +55,9 @@ function lcDeliver_(s,n,row){
     row[46]=(Number(row[46])||0)+1;row[47]='';
     var now=new Date(),expiry=new Date(now.getTime()+7*86400000),file;
     if(row[42])file=DriveApp.getFileById(row[42]);
-    else{var report=JSON.parse(row[32]),html=lcPdfHtml_(report,row[41],Utilities.formatDate(now,'Asia/Taipei','yyyy/MM/dd HH:mm'));
+    else{var answers=Array.from({length:18},function(_,i){var a=row[i<12?15+i:35+i-12];return a==='略過'?null:['A','B','C','D'].indexOf(a);});
+      var report=lcEnrich_(JSON.parse(row[32]),answers);row[32]=JSON.stringify(report);row[49]='內容版本：'+report.copyVersion;lcWrite_(s,n,row);
+      var html=lcPdfHtml_(report,row[41],Utilities.formatDate(now,'Asia/Taipei','yyyy/MM/dd HH:mm'));
       var blob=Utilities.newBlob(html,'text/html','report.html').getAs(MimeType.PDF).setName(lcFileName_(row[41],now));
       file=lcFolder_().createFile(blob);row[42]=file.getId();lcWrite_(s,n,row);}
     file.setName(lcFileName_(row[41],now));
@@ -89,6 +92,13 @@ function doPost(e){
     var lock=LockService.getScriptLock();if(!lock.tryLock(20000))throw new Error('服務忙碌中，請稍後重試。');
     try{
       var sheet=lcSheet_(),rows=lcRows_(sheet),data=body.data;
+      if(body.action==='copy-sample'||body.action==='copy-pdf-test'){
+        if(!data||!data.report||!Array.isArray(data.answers)||data.answers.length!==18)throw new Error('預覽資料不完整。');
+        var sample=lcEnrich_(data.report,data.answers,true);sample.sample=true;
+        if(body.action==='copy-sample')return lcJson_({ok:true,data:sample});
+        var pdf=Utilities.newBlob(lcPdfHtml_(sample,'系統預覽_虛構資料',Utilities.formatDate(new Date(),'Asia/Taipei','yyyy/MM/dd HH:mm')),'text/html','preview.html').getAs(MimeType.PDF).setName('系統預覽_虛構資料_新版回覆.pdf');
+        var previewFile=lcFolder_().createFile(pdf);return lcJson_({ok:true,data:{fileId:previewFile.getId(),copyVersion:sample.copyVersion}});
+      }
       if(body.action==='report'){
         if(!data||!/^[a-f0-9]{64}$/.test(data.tokenHash))throw new Error('連結無效或已過期。');
         var found=rows.filter(function(r){return r[31]===data.tokenHash&&r[3]==='已寄送'&&new Date(r[29]).getTime()>Date.now()&&!r[42];})[0];
