@@ -56,7 +56,7 @@ function lcDeliver_(s,n,row){
     var now=new Date(),expiry=new Date(now.getTime()+7*86400000),file;
     if(row[42])file=DriveApp.getFileById(row[42]);
     else{var answers=Array.from({length:18},function(_,i){var a=row[i<12?15+i:35+i-12];return a==='略過'?null:['A','B','C','D'].indexOf(a);});
-      var report=lcEnrich_(JSON.parse(row[32]),answers);row[32]=JSON.stringify(report);row[49]='內容版本：'+report.copyVersion;lcWrite_(s,n,row);
+      var report=lcEnrich_(JSON.parse(row[32]),answers);row[32]=JSON.stringify(report);row[49]='內容版本：'+(report.copyVersion||'原版');lcWrite_(s,n,row);
       var html=lcPdfHtml_(report,row[41],Utilities.formatDate(now,'Asia/Taipei','yyyy/MM/dd HH:mm'));
       var blob=Utilities.newBlob(html,'text/html','report.html').getAs(MimeType.PDF).setName(lcFileName_(row[41],now));
       file=lcFolder_().createFile(blob);row[42]=file.getId();lcWrite_(s,n,row);}
