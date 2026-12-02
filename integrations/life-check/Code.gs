@@ -49,6 +49,7 @@ function lcPermission_(fileId,email,expiry){
 function lcDeliver_(s,n,row){
   if(row[3]==='已寄送')return {sent:true,status:'sent'};
   if(row[3]==='寄送待確認')return {sent:false,status:'uncertain'};
+  if(row[3]==='待人工處理')return {sent:false,status:'attention'};
   if(MailApp.getRemainingDailyQuota()<2){row[3]='等待寄送';row[48]=new Date(Date.now()+3600000);lcWrite_(s,n,row);lcAlert_('寄送額度不足',row[0]);return {sent:false,status:'queued'};}
   var attempted=false;
   try{
@@ -56,7 +57,7 @@ function lcDeliver_(s,n,row){
     var now=new Date(),expiry=new Date(now.getTime()+7*86400000),file;
     if(row[42])file=DriveApp.getFileById(row[42]);
     else{var answers=Array.from({length:18},function(_,i){var a=row[i<12?15+i:35+i-12];return a==='略過'?null:['A','B','C','D'].indexOf(a);});
-      var report=lcEnrich_(JSON.parse(row[32]),answers);row[32]=JSON.stringify(report);row[49]='內容版本：'+(report.copyVersion||'原版');lcWrite_(s,n,row);
+      var report=lcEnrich_(JSON.parse(row[32]),answers);row[32]=JSON.stringify(report);row[14]=report.summary;row[49]='內容版本：'+(report.copyVersion||'原版');lcWrite_(s,n,row);
       var html=lcPdfHtml_(report,row[41],Utilities.formatDate(now,'Asia/Taipei','yyyy/MM/dd HH:mm'));
       var blob=Utilities.newBlob(html,'text/html','report.html').getAs(MimeType.PDF).setName(lcFileName_(row[41],now));
       file=lcFolder_().createFile(blob);row[42]=file.getId();lcWrite_(s,n,row);}
@@ -66,7 +67,7 @@ function lcDeliver_(s,n,row){
     var permission=lcPermission_(row[42],row[2],expiry);row[43]=permission.id;row[45]=permission.mode;
     row[3]='寄送待確認';lcWrite_(s,n,row);
     attempted=true;
-    MailApp.sendEmail({to:row[2],name:'Maxupport 生涯擺渡人',replyTo:LC_OWNER,subject:'留一點時間給自己｜你的生活整理 PDF',body:row[41]+'，你好：\n\n你的完整生活整理 PDF 已準備好：\nhttps://drive.google.com/file/d/'+row[42]+'/view\n\n僅分享給本收件信箱，請使用同一信箱完成 Google 驗證。寄出七天後撤銷共用；如需留存，請於期限內下載。\n\n預約 30 分鐘免費初談：\nhttps://calendar.app.google/Vr5jfcaB2aAD35rN9\n\nMaxupport 生涯擺渡人'});
+    MailApp.sendEmail({to:row[2],name:'Maxupport 生涯擺渡人',replyTo:LC_OWNER,subject:'留一點時間給自己｜你的生活整理 PDF',body:row[41]+'，你好：\n\n你的完整生活整理 PDF 已準備好：\nhttps://drive.google.com/file/d/'+row[42]+'/view\n\n僅分享給本收件信箱，請使用同一信箱完成 Google 驗證。寄出七天後撤銷共用；如需留存，請於期限內下載。\n\n預約 30 分鐘免費初談：\nhttps://calendar.app.google/Vr5jfcaB2aAD35rN9\n\n想邀朋友一起整理生活，可以分享測驗入口：\nhttps://www.maxupport.space/life-check\n請分享測驗入口，保留這份私人 PDF 給自己。\n\n若七天內無法開啟報告，請先確認 Google 登入信箱與本收件信箱相同，再回覆這封信讓我協助。\n\nMaxupport 生涯擺渡人'});
     var sentAt=new Date();row[3]='已寄送';row[33]=sentAt;row[29]=row[44]=new Date(sentAt.getTime()+7*86400000);row[48]='';
     lcWrite_(s,n,row);
     // The filename and scheduled expiry follow actual successful send time.
@@ -77,7 +78,7 @@ function lcDeliver_(s,n,row){
     if(attempted){row[3]='寄送待確認';row[48]='';}
     else{row[3]=Number(row[46])>=3?'待人工處理':'等待寄送';row[48]=row[3]==='等待寄送'?new Date(Date.now()+3600000):'';}
     lcWrite_(s,n,row);lcAlert_(attempted?'寄送待確認':'報告製作失敗',row[0]);
-    return {sent:false,status:attempted?'uncertain':'queued'};
+    return {sent:false,status:attempted?'uncertain':row[3]==='待人工處理'?'attention':'queued'};
   }
 }
 function doGet(){return lcJson_({ok:false,error:'此服務只接受經驗證的網站請求。'});}
@@ -92,10 +93,10 @@ function doPost(e){
     var lock=LockService.getScriptLock();if(!lock.tryLock(20000))throw new Error('服務忙碌中，請稍後重試。');
     try{
       var sheet=lcSheet_(),rows=lcRows_(sheet),data=body.data;
-      if(body.action==='copy-sample'||body.action==='copy-pdf-test'){
+      if(body.action==='copy-sample'||body.action==='copy-approved-sample'||body.action==='copy-pdf-test'){
         if(!data||!data.report||!Array.isArray(data.answers)||data.answers.length!==18)throw new Error('預覽資料不完整。');
-        var sample=lcEnrich_(data.report,data.answers,true);sample.sample=true;
-        if(body.action==='copy-sample')return lcJson_({ok:true,data:sample});
+        var sample=lcEnrich_(data.report,data.answers,body.action!=='copy-approved-sample');sample.sample=true;
+        if(body.action==='copy-sample'||body.action==='copy-approved-sample')return lcJson_({ok:true,data:sample});
         var pdf=Utilities.newBlob(lcPdfHtml_(sample,'系統預覽_虛構資料',Utilities.formatDate(new Date(),'Asia/Taipei','yyyy/MM/dd HH:mm')),'text/html','preview.html').getAs(MimeType.PDF).setName('系統預覽_虛構資料_新版回覆.pdf');
         var previewFile=lcFolder_().createFile(pdf);return lcJson_({ok:true,data:{fileId:previewFile.getId(),copyVersion:sample.copyVersion}});
       }
@@ -107,7 +108,7 @@ function doPost(e){
       if(body.action!=='submit')throw new Error('不支援的操作。');
       if(!data||!/^[a-f0-9]{64}$/.test(data.id)||!/^[a-f0-9]{64}$/.test(data.tokenHash)||typeof data.displayName!=='string'||!data.displayName.trim()||data.displayName.length>40||/[\u0000-\u001f\u007f]/.test(data.displayName)||typeof data.email!=='string'||data.email.length>254||!/^[-a-zA-Z0-9.!#$%&'*+/=?^_\x60{|}~]+@(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}$/.test(data.email)||!Array.isArray(data.answers)||data.answers.length!==18||data.answers.some(function(a){return a!==null&&(!Number.isInteger(a)||a<0||a>3);})||!Array.isArray(data.important)||data.important.length!==2||data.important[0]===data.important[1]||data.important.some(function(id){return !LC_NAMES[id];})||!data.report||JSON.stringify(data.report).length>16000)throw new Error('資料驗證失敗。');
       var existing=-1;rows.forEach(function(r,i){if(r[0]===data.id)existing=i;});
-      if(existing>=0)return lcJson_({ok:true,data:{sent:rows[existing][3]==='已寄送',status:rows[existing][3]==='已寄送'?'sent':rows[existing][3]==='寄送待確認'?'uncertain':'queued'}});
+      if(existing>=0)return lcJson_({ok:true,data:{sent:rows[existing][3]==='已寄送',status:rows[existing][3]==='已寄送'?'sent':rows[existing][3]==='寄送待確認'?'uncertain':rows[existing][3]==='待人工處理'?'attention':'queued'}});
       var hour=Date.now()-3600000;
       if(rows.filter(function(r){return new Date(r[1]).getTime()>hour&&r[2]===data.email;}).length>=3||rows.filter(function(r){return new Date(r[1]).getTime()>hour&&r[34]===data.sourceHash;}).length>=8)throw new Error('寄送次數較多，請稍後再試。');
       var row=Array(LC_HEADERS.length).fill(''),grades=data.report.dimensions.map(function(d){return d.grade;});

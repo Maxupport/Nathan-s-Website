@@ -2,7 +2,7 @@
 
 ## 2026-12-03 目前狀態
 
-功能分支 `feature/life-check`，PR #2。正式 `main` 未合併。既有 Google WebApp 已更新 v3，維持 HMAC、私人 Sheet、私人 PDF 與七天撤銷。新內容庫只在虛構示範讀取，正式寄信未啟用新版草稿。
+功能分支 `feature/life-check`，PR #2，正式發布準備中。Google WebApp 已更新 v4（2026-12-03 06:25 台北），維持 HMAC、私人 Sheet、私人 PDF 與七天撤銷。使用者已明確核可內容庫 v1，全部內容列已標記「已核可」，`LIFE_CHECK_COPY_ACTIVE=true` 已執行成功。
 
 預覽：https://maxupportspace-git-feature-life-check-maxupports-projects.vercel.app/life-check
 
@@ -10,16 +10,15 @@
 
 私人新版 PDF 試讀：https://drive.google.com/file/d/1TFfI_eA0PqhVeJbsuVx7it5sBhxsj62t/view
 
-## 核准審查留下的兩項阻擋
+## 正式授權與設定
 
-1. 把既有 `LIFE_CHECK_SECRET` 放進同一 Vercel 專案的 **production** 環境被拒。審查要求明確核准正式環境的金鑰用途，先前允許的是 preview。該批設定未執行；已讀回確認正式環境沒有 GAS URL、SECRET、ORIGIN。不可用其他方式繞過。取得明確同意後才可設定並部署。
-2. 將內容庫狀態整批改為「已核可」被拒。審查要求保留第一版草稿供使用者閱讀後決定。原本各列「草稿」未改動。已改成獨立草稿預覽，不能把它接入正式寄送。
+2026-12-03 使用者明確同意 production 金鑰設定與部署，並核可啟用內容庫 v1。先前兩項審查阻擋已依明確授權解決：Vercel production 已存入 server-only GAS URL、SECRET、ORIGIN；內容庫核可與 Apps Script 啟用均完成。沒有新增 Google OAuth 權限，既有 Drive 與 Sheet 授權足夠。
 
-沒有要求新增 Google OAuth 權限，既有完整 Drive 與 Sheet 授權已足夠。
+啟用檢查顯示寄信剩餘額度97封，最近維運執行為 2026-12-03 06:21 台北。額度會變動，低額度時保留佇列並通知 Max。
 
 ## 回覆內容與正式開關
 
-內容庫：`1dx-BesvQKWSD0CzBHMvqJ0ESZxiZur9jDmQe2oSTPbQ`，仍僅 Max owner。
+內容庫：`1dx-BesvQKWSD0CzBHMvqJ0ESZxiZur9jDmQe2oSTPbQ`，仍僅 Max owner，v1 已核可並啟用。
 
 - `Library.gs` 驗證 54 組面向、72 則選項、9 組整體、24 則補充及9則共用段落的數量、ID、必要欄、版本與核可狀態。
 - 草稿預覽使用獨立快取與獨立私人備份，不能成為正式備份。每5分鐘更新一次。正式編輯後可由 owner 執行 `refreshLifeCheckCopy` 立即更新完整核可版本。
@@ -64,3 +63,11 @@ Meta 2025-02-03 生效的 App Development Guidelines 允許不造成平台負面
 不曾替使用者發布 Facebook 貼文。正式網域尚未發布本功能，Facebook實際抓圖與跨App貼上/手機系統分享仍需正式公開網址後實測。
 
 取得明確核准後：設定 production 三個 server-only 連線值 → 內容庫核可與 COPY_ACTIVE → 合併已測試分支 → 等正式部署成功 → 用授權虛構資料實寄並核對權限 → 檢查 www.maxupport.space/life-check 與OG。若任一關失敗，保持分享停用，修復或回復正式部署，不宣稱上線完成。
+
+## 本次服務流程補齊
+
+- 正式示範報告改由同一份已核可內容庫讀取，避免公開示範與寄出 PDF 文案不同。
+- 寄信失敗三次轉人工處理時，介面明確顯示需 Max 協助，避免誤稱持續排隊。
+- 開始前與寄送後說明須使用收件信箱完成 Google 驗證；信件提供直接回覆協助。
+- Email 與 PDF 加入公開測驗邀請入口，讓讀完報告的人可邀朋友，不公開私人報告。
+- 社群分享及分享解鎖仍停用；原型保留於受保護預覽，不會在正式路由出現。

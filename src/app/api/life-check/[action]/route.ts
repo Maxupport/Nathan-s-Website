@@ -14,7 +14,7 @@ export async function GET(request:NextRequest,context:Context) {
   if(action==='sample'){
     const answers=[1,1,2,1,2,2,2,2,2,3,2,3,2,3,2,1,2,2];
     const sample={...report(answers,['career','self']),sample:true};
-    if(process.env.LIFE_CHECK_COPY_PREVIEW==='true'&&process.env.VERCEL_ENV!=='production'){try{return json(await gateway('copy-sample',{report:sample,answers}));}catch{return json({error:'新版示範報告暫時無法讀取，請稍後再試。'},503);}}
+    if(isConfigured()){const action=process.env.LIFE_CHECK_COPY_PREVIEW==='true'&&process.env.VERCEL_ENV!=='production'?'copy-sample':'copy-approved-sample';try{return json(await gateway(action,{report:sample,answers}));}catch{return json({error:'示範報告暫時無法讀取，請稍後再試。'},503);}}
     return json(sample);
   }
   if(action==='report') {
