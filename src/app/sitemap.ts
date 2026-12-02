@@ -2,7 +2,7 @@ import type { MetadataRoute } from 'next';
 import { getPublishedPosts } from '@/lib/notion';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.maxupport.com';
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.maxupport.space';
   
   // Fetch dynamic blog posts for sitemap
   let posts: any[] = [];
@@ -26,6 +26,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'monthly',
       priority: 1,
     },
+    {url:'https://www.maxupport.space/life-check',changeFrequency:'monthly',priority:0.9},
     ...blogUrls,
   ];
 }

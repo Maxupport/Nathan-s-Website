@@ -8,7 +8,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://www.maxupport.com'),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://www.maxupport.space'),
   title: "Maxupport | 生涯擺渡人 Max",
   description: "如果你現在處於「選擇很多卻無法下決定」、「一直想往前卻停滯不前」，Maxupport 擺渡服務將打開你對於未來的期待！",
   openGraph: {
@@ -30,7 +30,7 @@ const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'WebSite',
   name: 'Maxupport | 生涯擺渡人 Max',
-  url: process.env.NEXT_PUBLIC_SITE_URL || 'https://www.maxupport.com',
+  url: process.env.NEXT_PUBLIC_SITE_URL || 'https://www.maxupport.space',
   description: '如果你現在處於「選擇很多卻無法下決定」、「一直想往前卻停滯不前」，Maxupport 擺渡服務將打開你對於未來的期待！',
   author: {
     '@type': 'Person',
