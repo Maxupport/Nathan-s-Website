@@ -11,7 +11,7 @@ const json=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:sec
 type Context={params:Promise<{action:string}>};
 export async function GET(request:NextRequest,context:Context) {
   const {action}=await context.params;
-  if(action==='sample')return json({...report([1,1,1,2,2,2,3,2,2,3,1,2],['career','self']),sample:true});
+  if(action==='sample')return json({...report([1,1,2,1,2,2,2,2,2,3,2,3,2,3,2,1,2,2],['career','self']),sample:true});
   if(action==='report') {
     const token=request.headers.get('authorization')?.replace(/^Bearer /,'')||'';
     if(!/^[a-f0-9]{64}$/.test(token))return json({error:'私人連結無效或已過期。'},404);
@@ -37,17 +37,19 @@ export async function POST(request:NextRequest,context:Context) {
   let result;try{result=evaluate(input.answers,input.important);}catch(e){return json({error:e instanceof Error?e.message:'作答資料不正確。'},400);}
   if(action==='summary')return json({summary:result.summary});
   if(!isConfigured())return json({error:'寄信與私人彙整尚未設定，預覽期間不收集 Email。'},503);
+  const displayName=typeof input.displayName==='string'?input.displayName.trim():'';
+  if(!displayName||displayName.length>40||/[\u0000-\u001f\u007f]/.test(displayName))return json({error:'請填寫 40 字以內的名字或暱稱。'},400);
   const email=typeof input.email==='string'?input.email.trim().toLowerCase():'';
   if(email.length>254||!/^[-a-zA-Z0-9.!#$%&'*+/=?^_`{|}~]+@(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}$/.test(email)||input.consent!==true||input.website)return json({error:'請確認 Email 與資料使用同意。'},400);
   if(typeof input.requestId!=='string'||!/^[a-f0-9-]{36}$/.test(input.requestId))return json({error:'請重新送出表單。'},400);
   // Derive a stable report token for retries; never store it in Sheets.
-  const fingerprint=digest(JSON.stringify([input.requestId,email,input.answers,input.important,VERSION]));
+  const fingerprint=digest(JSON.stringify([input.requestId,email,displayName,input.answers,input.important,VERSION]));
   const token=digest(`report:${fingerprint}`);
   const origin=new URL(expectedOrigin);
   if(origin.protocol!=='https:'&&origin.hostname!=='localhost')return json({error:'服務網址設定尚未完成。'},503);
   const source=request.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim() || (process.env.NODE_ENV==='development'?'local-preview':'unavailable');
   try {
-    await gateway('submit',{id:fingerprint,email,answers:input.answers,important:input.important,report:report(input.answers,input.important),version:VERSION,consentVersion:'2026-12-02',tokenHash:createHash('sha256').update(token).digest('hex'),url:`${origin.origin}/life-check/report#${token}`,sourceHash:digest(`source:${source}`)});
-    return json({sent:true});
+    const receipt=await gateway('submit',{id:fingerprint,email,displayName,answers:input.answers,important:input.important,report:report(input.answers,input.important),version:VERSION,consentVersion:'2026-12-02.indefinite.v2',tokenHash:createHash('sha256').update(token).digest('hex'),url:`${origin.origin}/life-check/report#${token}`,sourceHash:digest(`source:${source}`)});
+    return json(receipt);
   }catch(e){return json({error:e instanceof Error?e.message:'目前無法確認寄送成功，請稍後重試。'},502);}
 }

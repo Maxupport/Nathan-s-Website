@@ -42,7 +42,7 @@ export function report(answers, important) {
     version: VERSION, overall: grade(result.total), summary: result.summary,
     dimensions: result.scores.map(({ score, answered, weight, ...d }) => ({
       ...d, ...(score === null ? { grade: '—', label: '尚未作答' } : grade(score)),
-      estimated: answered === 1, important: weight > 1,
+      estimated: answered > 0 && answered < 3, answeredCount: answered, important: weight > 1,
       description: score === null ? '這次未提供答案，因此不推測你的狀態。' : score < 40 ? `你對${d.name}的回答反映出一些尚未被滿足的需要。可以先辨認自己最在意的部分，再思考能得到哪些支持。` : score < 70 ? `你對${d.name}有些滿足，也有希望調整的地方。留意哪些需要已被照顧，哪些期待還想多留一點空間。` : `你目前對${d.name}大致感到滿足。可以想想，哪些條件讓你覺得踏實，又有哪些值得繼續保留。`
     })),
     priority: result.priority.map(d => d.id), strength: result.strength.map(d => d.id), careerInvitation: result.careerInvitation

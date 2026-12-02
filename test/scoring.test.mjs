@@ -7,7 +7,7 @@ test('letter boundaries use unrounded internal scores', () => {
   for (const invalid of [-1,101,NaN,Infinity]) assert.throws(() => grade(invalid));
 });
 test('weights reflect selected priorities and cannot hide a low career result', () => {
-  const answers = [0,0,...Array(10).fill(3)];
+  const answers = [0,0,0,...Array(15).fill(3)];
   const weighted = evaluate(answers,['career','self']);
   const other = evaluate(answers,['family','self']);
   assert.ok(weighted.total < other.total);
@@ -15,22 +15,22 @@ test('weights reflect selected priorities and cannot hide a low career result', 
   assert.deepEqual(weighted.priority.map(d=>d.id),['career']);
 });
 test('skipped answers are excluded, partial dimensions are identified', () => {
-  const answers = [null,null,3,null,...Array(8).fill(3)];
+  const answers = [null,null,null,3,null,null,...Array(12).fill(3)];
   const result = report(answers,['career','finance']);
   assert.equal(result.overall.grade,'A+');
   assert.equal(result.dimensions[0].grade,'—');
   assert.equal(result.dimensions[1].estimated,true);
-  assert.throws(() => evaluate([3,3,3,3,3,3,null,null,null,null,null,null],['career','finance']),/至少回答四個/);
+  assert.throws(() => evaluate([...Array(6).fill(3),...Array(12).fill(null)],['career','finance']),/至少回答四個/);
 });
 test('malformed answers and priorities are rejected', () => {
-  for (const invalid of [[],Array(12).fill(-1),Array(12).fill('3'),Array(12).fill(4),Array(12).fill(1.2)]) assert.throws(() => evaluate(invalid,['career','self']));
-  for (const invalid of [[],['career'],['career','career'],['fake','self']]) assert.throws(() => evaluate(Array(12).fill(2),invalid));
+  for (const invalid of [[],Array(18).fill(-1),Array(18).fill('3'),Array(18).fill(4),Array(18).fill(1.2)]) assert.throws(() => evaluate(invalid,['career','self']));
+  for (const invalid of [[],['career'],['career','career'],['fake','self']]) assert.throws(() => evaluate(Array(18).fill(2),invalid));
 });
 test('public report never contains numeric satisfaction scores', () => {
-  const result = report(Array(12).fill(1),['career','self']);
+  const result = report(Array(18).fill(1),['career','self']);
   const serialized = JSON.stringify(result);
   assert.ok(!/"(?:score|total|weight|answers)":/.test(serialized));
   assert.ok(result.dimensions.every(d=>typeof d.grade==='string'));
-  assert.equal(report(Array(12).fill(3),['career','self']).priority.length,0);
-  assert.equal(report(Array(12).fill(0),['career','self']).strength.length,0);
+  assert.equal(report(Array(18).fill(3),['career','self']).priority.length,0);
+  assert.equal(report(Array(18).fill(0),['career','self']).strength.length,0);
 });

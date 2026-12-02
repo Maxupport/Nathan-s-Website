@@ -4,7 +4,7 @@
 
 - `/life-check` 與 `/life-check/report`，使用既有 Navbar、Logo 文字、SiteFooter、字體與深色橘色品牌。
 - 原站首頁與桌面／手機導覽加入測驗入口。
-- 十二題情境、略過、返回修改、選兩個重要面向加權，對外只有字母等級。
+- 十八題情境、略過、返回修改、選兩個重要面向加權，對外只有字母等級。
 - 作答階段隱藏非必要頁尾，依視窗高度安排題目與四個選項。
 - Next.js 後端計分，透過 HMAC 簽署的 server-to-server 請求寫入 Google Sheet 與 MailApp 寄信。
 - Sheet 為私人、報告使用不可猜測的憑證，資料說明揭露 Max 可查閱。
@@ -29,7 +29,7 @@ Google 後端已於 2026-12-02 完成首次授權、初始化與第 1 版部署�
 
 1. 綁定 Apps Script 中已保存 `Code.gs` 對應內容與 `appsscript.json`。
 2. `SHEET_ID=1IPw4ZNQhNBUZksKX1C_u6sbGXDAOzvi3mOBVXAdefeE`、功能分支的 `LIFE_CHECK_ORIGIN` 與 64 字元的 `LIFE_CHECK_SECRET` 已填入 Script Properties。金鑰不得寫入原始碼、前端 bundle 或 Sheet。
-3. 使用 maxupport@gmail.com 執行 `initializeLifeCheckSecret`，確認新增權限後授權。它只在金鑰不存在時產生連線金鑰，並檢查私有權限與建立每日清理觸發器，不寄信。首次授權、初始化與清理觸發器已完成。
+3. 使用 maxupport@gmail.com 執行 `initializeLifeCheckSecret`，確認新增權限後授權。它只在金鑰不存在時產生連線金鑰，並檢查私有權限與建立每五分鐘維運觸發器，不寄信。首次授權、初始化與清理觸發器已完成。
 4. 部署 Web App，執行身分為 maxupport@gmail.com；HTTP 入口供網站後端呼叫，所有操作仍必須通過 HMAC 與五分鐘時效驗證。不要公開 Sheet。
 5. 已將 `/exec` URL、相同 secret、預覽 origin 填入該分支的 server-only 環境變數；正式環境尚未設定。原站沒有可直接重用的報告寄信 endpoint，這裡沿用其 Apps Script／MailApp 技術，透過擁有者帳號寄件。
 6. 在隔離測試部署，以經授權的信箱驗證：實際收信、原寄件地址、私有連結、Sheet 寫入、重試、到期與權限拒絕。
@@ -39,8 +39,8 @@ Google 後端已於 2026-12-02 完成首次授權、初始化與第 1 版部署�
 
 ## 資料與失敗處理
 
-- 表格從第 2 列開始追加；35 欄契約在 `Code.gs` 的 `LC_HEADERS`。
-- 私人連結七天有效。彙整紀錄暫設 90 天，啟用前需要確認保留期限；每日清理依刪除日期處理。
+- 表格從第 2 列開始追加；50 欄契約（原35欄位置保留）在 `Code.gs` 的 `LC_HEADERS`。
+- 新報告改為收件信箱專用 Drive PDF，寄出七天後由每五分鐘排程撤銷共用。彙整與 PDF 不自動刪除，舊 cleanup 已停用。
 - 連結到期僅阻止存取，彙整資料可留至其刪除日期。Spreadsheet 版本記錄或 Google 備份不保證同步立即抹除。
 - 不自動訂閱每週一信，不把原有公開好評資料表當作結果表。
 - 簽名、來源檢查、鎖、持續紀錄限流與去重由後端執行。
@@ -51,8 +51,19 @@ Google 後端已於 2026-12-02 完成首次授權、初始化與第 1 版部署�
 ## 驗證
 
 - `npm run build` 在本 checkout 執行。
-- 本 checkout 的 `npm test` 十項通過；模擬測試不會寄出真實郵件。
+- 本 checkout 的 `npm test` 十四項通過；模擬測試不會寄出真實郵件。
 - 本機整合預覽：`npm run dev -- --port 4174`。
 - 實測每題於 1366×768、1024×600、375×667 的一般字級均無頁面溢出，四個選項與略過控制皆在視窗內。放大文字或極小視窗仍允許捲動以保持可讀性。
 
 Google 授權、預覽連線與真實郵件端到端驗證已完成。未設定服務的其他環境仍停用收件表單。Vercel 預覽保持帳戶登入保護，未建立公開分享連結；Sheet 共用狀態於實寄後再次核對，仍只有 Max 的 owner 權限。
+
+
+## 2026-12-03 PDF 更新
+
+新增 report display name；18 題，使用者選2面向1.5倍權重，只有字母滿足度等級。完成14項測試與正式建置，18題在375×667、1024×600、1366×768共54次逐題量測均無頁面溢出。
+
+GAS v2 已部署，完成 Google Drive 新增授權。2026-12-03 01:11（台北）已寄出虛構測試 PDF 至 max.y.tung@gmail.com；Gmail SENT確認寄件為 maxupport@gmail.com。PDF四頁中文、分頁、字母、預約連結已實際下載渲染檢查。檔名：系統測試_虛構答案_20261203_011126_生活整理.pdf。收件端是否進入收件匣仍需收件者確認。
+
+實寄 PDF 只有 Max owner 與收件人 reader，資料夾與 Sheet 均只有 Max owner。Google 消費者帳號未接受原生 expirationTime，因此使用每5分鐘 maintainLifeCheck 撤銷；七天期限後於下一次成功排程移除，平台中斷會延遲並留下告警，不保證秒級到期。正式上線需維持觸發器與帳號授權有效。
+
+舊 bearer 網頁報告只為既有 v1 保留；新 PDF 不可透過 bearer report endpoint 讀取。MailApp回傳只代表接受寄信。額度不足排隊、已知製作失敗最多3次重試、可能已寄出的失敗停止重寄，待 Max 核對。資料要求刪除時只可先回覆已收到，完成實際刪除才可確認已刪除。
