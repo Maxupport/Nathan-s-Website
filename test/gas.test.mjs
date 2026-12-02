@@ -53,3 +53,12 @@ test('GAS enforces recipient limits and escapes spreadsheet formula input',()=>{
   assert.equal(f.request('submit',{...submission,id:'9'.repeat(64)}).ok,false);
   assert.equal(f.context.lcSafe_('=IMPORTDATA("https://example.test")'),'\'=IMPORTDATA("https://example.test")');
 });
+test('connection initialization preserves an existing key',()=>{
+  const f=fixture();let key;let setupCalls=0;
+  f.context.PropertiesService={getScriptProperties:()=>({getProperty:()=>key,setProperty:(_name,value)=>{key=value;}})};
+  f.context.Utilities.getUuid=()=> '12345678-1234-4234-8234-123456789abc';
+  f.context.setupLifeCheck=()=>setupCalls++;
+  f.context.initializeLifeCheckSecret();assert.equal(key.length,64);
+  key='existing-key-must-not-change';f.context.initializeLifeCheckSecret();
+  assert.equal(key,'existing-key-must-not-change');assert.equal(setupCalls,2);
+});

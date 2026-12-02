@@ -15,13 +15,17 @@
 
 綁定 Apps Script：https://script.google.com/home/projects/1PeAELcWDTnmyzRCnZLGsC8biRdI3xlK_LkKENqcKZhBk_VsvG2LmhfA9/edit
 
+Google 後端已於 2026-12-02 完成首次授權、初始化與第 1 版部署。實際 HTTP 驗證已確認無效簽章遭拒，正確簽章可進入報告存取驗證。部署存取設定已由 Max 明確同意；結果表仍維持私人。
+
+測試階段 Script Properties 的來源為功能分支預覽網址；正式上線前需切換／隔離正式來源與金鑰。Vercel 連線設定與實際寄信驗證仍須完成後才能視為可用。
+
 表格建立時已讀回權限：只有 maxupport@gmail.com 的 owner 權限，無任何公開、網域或其他使用者權限。
 
 ## 啟用順序
 
 1. 綁定 Apps Script 中已保存 `Code.gs` 對應內容與 `appsscript.json`。
 2. `SHEET_ID=1IPw4ZNQhNBUZksKX1C_u6sbGXDAOzvi3mOBVXAdefeE` 與 `LIFE_CHECK_ORIGIN=https://www.maxupport.space` 已填入 Script Properties；仍需設定長度至少 32 的隨機 `LIFE_CHECK_SECRET`。金鑰不得寫入原始碼、前端 bundle 或 Sheet。
-3. 使用 maxupport@gmail.com 執行 `setupLifeCheck`，確認新增權限後授權。它檢查私有權限並建立每日清理觸發器，首次執行不寄信。
+3. 使用 maxupport@gmail.com 執行 `initializeLifeCheckSecret`，確認新增權限後授權。它只在金鑰不存在時產生連線金鑰，並檢查私有權限與建立每日清理觸發器，不寄信。首次授權、初始化與清理觸發器已完成。
 4. 部署 Web App，執行身分為 maxupport@gmail.com；HTTP 入口供網站後端呼叫，所有操作仍必須通過 HMAC 與五分鐘時效驗證。不要公開 Sheet。
 5. 將返回的 `/exec` URL、相同 secret、正式 origin 填入網站的 server-only 環境變數。原站沒有可直接重用的報告寄信 endpoint，這裡沿用其 Apps Script／MailApp 技術，透過擁有者帳號寄件。
 6. 在隔離測試部署，以經授權的信箱驗證：實際收信、原寄件地址、私有連結、Sheet 寫入、重試、到期與權限拒絕。

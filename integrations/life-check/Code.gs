@@ -71,3 +71,10 @@ function cleanupLifeCheck() {
   var lock=LockService.getScriptLock();lock.waitLock(20000);
   try{var sheet=lcSheet_();if(sheet.getLastRow()<2)return;var values=sheet.getRange(2,1,sheet.getLastRow()-1,35).getValues();for(var i=values.length-1;i>=0;i--)if(new Date(values[i][30]).getTime()<Date.now())sheet.deleteRow(i+2);}finally{lock.releaseLock();}
 }
+function initializeLifeCheckSecret() {
+  var p = PropertiesService.getScriptProperties();
+  if (!p.getProperty('LIFE_CHECK_SECRET')) {
+    p.setProperty('LIFE_CHECK_SECRET', Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''));
+  }
+  setupLifeCheck();
+}
