@@ -5,6 +5,7 @@ import { VERSION } from '@/lib/life-check/content.mjs';
 import { digest, gateway, isConfigured } from '@/lib/life-check/gateway';
 
 export const runtime='nodejs';
+export const maxDuration=120;
 export const dynamic='force-dynamic';
 const security={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'};
 const json=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:security});

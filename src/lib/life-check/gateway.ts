@@ -12,7 +12,12 @@ export async function gateway(action:string,data:unknown) {
   const url=process.env.LIFE_CHECK_GAS_URL!;
   if(!/^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec$/.test(url))throw new Error('服務設定尚未完成。');
   const payload=JSON.stringify({action,data,timestamp:Date.now()});
-  const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({payload,signature:digest(payload)}),cache:'no-store',signal:AbortSignal.timeout(25000)});
+  let response:Response;
+  try{response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({payload,signature:digest(payload)}),cache:'no-store',signal:AbortSignal.timeout(action==='submit'?90000:25000)});}
+  catch(error){
+    if(error instanceof Error&&['TimeoutError','AbortError'].includes(error.name))throw new Error('報告仍可能正在處理，請稍候並先檢查信箱。保留此頁再試即可確認原筆寄送狀態。');
+    throw new Error('目前無法連線確認寄送狀態，請保留此頁稍後重試。');
+  }
   const result=await response.json();
   if(!response.ok||!result.ok)throw new Error(result.error||'目前無法確認寄送成功，請稍後再試。');
   return result.data;
