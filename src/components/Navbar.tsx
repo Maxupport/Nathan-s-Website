@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { MessageSquare, Menu, X } from 'lucide-react';
 import Link from 'next/link';
+import { QUIZ_TITLE } from '@/lib/life-check/brand';
 
 export default function Navbar({ activeTab, setActiveTab }: { activeTab: string, setActiveTab: (tab: string) => void }) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -12,7 +13,7 @@ export default function Navbar({ activeTab, setActiveTab }: { activeTab: string,
     { id: 'services', label: '服務說明' },
     { id: 'blog', label: '深度文章' },
     { id: 'reviews', label: '使用者好評' },
-    { id: 'life-check', label: '生活整理測驗' },
+    { id: 'life-check', label: QUIZ_TITLE },
   ];
 
   const handleNavClick = (id: string) => {
