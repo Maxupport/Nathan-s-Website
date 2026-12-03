@@ -16,12 +16,14 @@ for key,item in data.items():
  d.text((310,67),'生涯擺渡人 Max',font=ImageFont.truetype(font,22),fill='#94a3b8')
  d.rounded_rectangle((76,150,360,190),radius=20,fill='#302019')
  d.text((94,156),'YOUR LIFE, AT YOUR PACE',font=ImageFont.truetype(latin,18),fill='#fdba74')
+ d.text((690,70),'人生滿足度測驗',font=ImageFont.truetype(font,26),fill='#fdba74')
  title=item['title'];lines=[];line=''
  for ch in title:
   if d.textlength(line+ch,font=ImageFont.truetype(font,62))>1030:lines.append(line);line=''
   line+=ch
  lines.append(line)
- if '，' in title:
+ if key=='general':lines=['現在的生活','是你想要的嗎？']
+ elif '，' in title:
   first,rest=title.split('，',1);lines=[first+'，',rest]
  for i,line in enumerate(lines):d.text((76,226+i*85),line,font=ImageFont.truetype(font,62),fill='#fff7ed')
  d.text((78,438),item['line'],font=ImageFont.truetype(font,28),fill='#cbd5e1')

@@ -2,6 +2,7 @@
 
 import { ChevronRight, CheckCircle2, XCircle, Quote } from 'lucide-react';
 import Link from 'next/link';
+import { QUIZ_TITLE, QUIZ_QUESTION } from '@/lib/life-check/brand';
 
 export default function BrandPage({ setActiveTab }: { setActiveTab: (tab: string) => void }) {
   return (
@@ -31,8 +32,8 @@ export default function BrandPage({ setActiveTab }: { setActiveTab: (tab: string
 
       <section className="px-6 max-w-5xl mx-auto mb-10 relative z-10">
         <div className="bg-slate-900/60 border border-white/10 rounded-[2rem] p-8 md:p-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div><p className="text-orange-400 text-xs font-semibold tracking-widest mb-3">三分鐘，留一點時間給自己</p><h2 className="text-2xl font-bold text-white mb-3">最近的生活，哪一面最需要你？</h2><p className="text-slate-400 text-sm leading-relaxed">從十八個日常情境，整理職涯、財務、健康與關係。</p></div>
-          <Link href="/life-check" className="shrink-0 text-center py-3.5 px-6 rounded-xl bg-orange-500 text-slate-950 font-semibold hover:bg-orange-400 transition-colors">開始生活整理測驗</Link>
+          <div><p className="text-orange-400 text-xs font-semibold tracking-widest mb-3">{QUIZ_TITLE} · 三分鐘，留一點時間給自己</p><h2 className="text-2xl font-bold text-white mb-3">{QUIZ_QUESTION}</h2><p className="text-slate-400 text-sm leading-relaxed">從十八個日常情境，整理職涯、財務、健康與關係。</p></div>
+          <Link href="/life-check" className="shrink-0 text-center py-3.5 px-6 rounded-xl bg-orange-500 text-slate-950 font-semibold hover:bg-orange-400 transition-colors">開始{QUIZ_TITLE}</Link>
         </div>
       </section>
 
