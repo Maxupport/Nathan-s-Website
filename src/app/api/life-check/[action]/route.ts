@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
 import { report } from '@/lib/life-check/scoring.mjs';
 import { importantPreview } from '@/lib/life-check/preview.mjs';
+import { recipientEmailError } from '@/lib/life-check/email.mjs';
 import { VERSION } from '@/lib/life-check/content.mjs';
 import { digest, gateway, isConfigured } from '@/lib/life-check/gateway';
 
@@ -55,7 +56,9 @@ export async function POST(request:NextRequest,context:Context) {
   const displayName=typeof input.displayName==='string'?input.displayName.trim():'';
   if(!displayName||displayName.length>40||/[\u0000-\u001f\u007f]/.test(displayName))return json({error:'請填寫 40 字以內的名字或暱稱。'},400);
   const email=typeof input.email==='string'?input.email.trim().toLowerCase():'';
-  if(email.length>254||!/^[-a-zA-Z0-9.!#$%&'*+/=?^_`{|}~]+@(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}$/.test(email)||input.consent!==true||input.website)return json({error:'請確認 Email 與資料使用同意。'},400);
+  const emailError=recipientEmailError(email);
+  if(emailError)return json({error:emailError,field:'email'},400);
+  if(input.consent!==true||input.website)return json({error:'請確認 Email 與資料使用同意。'},400);
   if(typeof input.requestId!=='string'||!/^[a-f0-9-]{36}$/.test(input.requestId))return json({error:'請重新送出表單。'},400);
   // Derive a stable report token for retries; never store it in Sheets.
   const fingerprint=digest(JSON.stringify([input.requestId,email,displayName,input.answers,input.important,VERSION]));

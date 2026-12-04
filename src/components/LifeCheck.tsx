@@ -12,6 +12,7 @@ import { questions, dimensions, BOOKING_URL } from '@/lib/life-check/content.mjs
 import type { LifeReport, Question, Dimension, ImportantPreview } from '@/lib/life-check/types';
 import './life-check.css';
 import { QUIZ_TITLE, QUIZ_FULL_TITLE } from '@/lib/life-check/brand';
+import { recipientEmailError } from '@/lib/life-check/email.mjs';
 
 const qs = questions as Question[];
 const dims = dimensions as Dimension[];
@@ -44,6 +45,7 @@ export default function LifeCheck({mailEnabled,reportMode=false,shareEnabled=fal
   const [busy,setBusy] = useState(false);
   const [selected,setSelected] = useState<number|null>(null);
   const [email,setEmail] = useState('');
+  const [emailError,setEmailError] = useState('');
   const [displayName,setDisplayName] = useState('');
   const [delivery,setDelivery] = useState('sent');
   const requestId = useRef('');
@@ -93,6 +95,9 @@ export default function LifeCheck({mailEnabled,reportMode=false,shareEnabled=fal
   async function sendReport(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if(busy||!mailEnabled)return;
+    const invalidEmail=recipientEmailError(email);
+    if(invalidEmail){setEmailError(invalidEmail);return;}
+    setEmailError('');
     setBusy(true);setError('');
     const formData=new FormData(event.currentTarget);
     try{
@@ -124,8 +129,9 @@ export default function LifeCheck({mailEnabled,reportMode=false,shareEnabled=fal
               {!mailEnabled&&<p className="lc-preview">目前為製作預覽，寄信尚未開放，不會收集 Email。</p>}
               <form onSubmit={sendReport}>
                 <label htmlFor="lc-name">報告上怎麼稱呼你？</label><input id="lc-name" name="displayName" autoComplete="given-name" value={displayName} onChange={event=>{setDisplayName(event.target.value);requestId.current=crypto.randomUUID();}} maxLength={40} placeholder="名字或暱稱" required disabled={!mailEnabled||busy}/>
-                <label htmlFor="lc-email">你的 Email</label><input id="lc-email" name="email" type="email" autoComplete="email" value={email} onChange={event=>{setEmail(event.target.value);requestId.current=crypto.randomUUID();}} placeholder="you@example.com" required disabled={!mailEnabled||busy}/>
-                <p className="lc-small lc-email-help">請填寫可完成 Google 驗證的信箱。報告僅供此信箱查看七天，不會自動訂閱行銷信。</p>
+                <label htmlFor="lc-email">你的 Email</label><input id="lc-email" name="email" type="email" autoComplete="email" value={email} onChange={event=>{setEmail(event.target.value);setEmailError('');requestId.current=crypto.randomUUID();}} onBlur={()=>setEmailError(recipientEmailError(email))} aria-invalid={Boolean(emailError)} aria-describedby={`lc-email-help${emailError?' lc-email-error':''}`} maxLength={254} placeholder="you@example.com" required disabled={!mailEnabled||busy}/>
+                {emailError&&<p id="lc-email-error" className="lc-error" role="alert">{emailError}</p>}
+                <p id="lc-email-help" className="lc-small lc-email-help">請使用已連結 Google 帳戶的收件信箱（例如 Gmail），並確認拼字正確。報告僅供此信箱查看七天，不會自動訂閱行銷信。</p>
                 <div className="lc-honeypot" aria-hidden="true"><input name="website" tabIndex={-1} autoComplete="off"/></div>
                 <label className="lc-consent"><input type="checkbox" name="consent" required disabled={!mailEnabled||busy}/><span>我了解稱呼、Email、作答與結果會交由 Max 持續保存於私人 Google Sheet 與雲端硬碟，用於提供報告及理解對談需求；PDF 僅共用給此信箱七天，不會自動訂閱行銷信。</span></label>
                 <Notice message={error}/><button className="lc-button" disabled={!mailEnabled||busy}>{busy?'正在製作完整六面向 PDF……':'寄給我完整六面向報告'}</button>
