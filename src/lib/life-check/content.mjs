@@ -1,12 +1,12 @@
 export const VERSION = '2026-12-02.v2';
 export const BOOKING_URL = 'https://calendar.app.google/Vr5jfcaB2aAD35rN9';
 export const dimensions = [
-  { id: 'career', name: '職涯與方向', short: '職涯', symbol: '✦', action: '寫下目前主要投入的事情中，最想保留與最想改變的各一件事。先選一件可以開始調整的事。' },
-  { id: 'finance', name: '收入與財務', short: '財務', symbol: '◈', action: '留一小段時間，整理必要支出、可運用的資源，以及最希望增加餘裕的一個地方。' },
-  { id: 'health', name: '身體與健康', short: '健康', symbol: '✳', action: '觀察這週哪個時段最容易疲倦，為自己安排一段確實可以休息的時間。若持續不舒服，可尋求醫療協助。' },
-  { id: 'family', name: '家庭與支持', short: '支持', symbol: '⌂', action: '想一位讓你覺得可以自在說話的人，試著告訴對方，你最近需要的是傾聽、陪伴，還是具體幫忙。' },
-  { id: 'intimacy', name: '感情與親密', short: '親密', symbol: '♡', action: '寫下目前關係中，你希望增加的一種連結，或想保留的一點空間。不需要急著做出重大決定。' },
-  { id: 'self', name: '個人生活與自主', short: '自主', symbol: '☼', action: '在接下來一週留一小段只屬於自己的時間，做一件你想做、而非只是應該做的事情。' }
+  { id: 'career', name: '職涯與方向', short: '職涯', symbol: '✦' },
+  { id: 'finance', name: '收入與財務', short: '財務', symbol: '◈' },
+  { id: 'health', name: '身體與健康', short: '健康', symbol: '✳' },
+  { id: 'family', name: '家庭與支持', short: '支持', symbol: '⌂' },
+  { id: 'intimacy', name: '感情與親密', short: '親密', symbol: '♡' },
+  { id: 'self', name: '個人生活與自主', short: '自主', symbol: '☼' }
 ];
 export const questions = [
   ['career', '一天結束，回想今天主要投入的工作、學習或照顧責任，你比較接近哪種感覺？', ['經常覺得難以忍受，希望這樣的日子趕快結束。','可以繼續做，但很少感到滿足。','大致滿意，雖然有些地方希望調整。','多數時候感到踏實，願意繼續投入。']],
