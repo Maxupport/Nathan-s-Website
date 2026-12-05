@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import {createHmac} from 'node:crypto';
 import {report} from '../src/lib/life-check/scoring.mjs';
-const source=await readFile(new URL('../integrations/life-check/Code.gs',import.meta.url),'utf8');
+const source=(await Promise.all(['Code.gs','Report.gs'].map(f=>readFile(new URL('../integrations/life-check/'+f,import.meta.url),'utf8')))).join('\n');
 function fixture({shared=false,failMail=false,quota=50,nativeExpiry=true,failPdf=false}={}){
  const secret='fixture-only-'.repeat(4),sent=[],rows=[],permissions=[],removed=[],files=[],logs=[];
  const props={SHEET_ID:'fixture',REPORT_FOLDER_ID:'folder',LIFE_CHECK_SECRET:secret};let context;

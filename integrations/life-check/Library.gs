@@ -45,15 +45,6 @@ function lcEnrich_(report,answers,preview){
     if(d.id==='health')parts.push(lookup('shared','shared.health')[2]);d.description=parts.join('\n\n');return d;
   });return report;
 }
-function lcNarrativePdf_(r,name,time){
-  var e=lcEscape_,p=function(t){return '<p>'+e(t).replace(/\n/g,'<br>')+'</p>';},head='<header><b>Maxupport</b>　生涯擺渡人 Max<span style="float:right">'+e(LC_QUIZ_TITLE)+'</span></header>',foot='<footer>Maxupport · '+e(r.copyVersion)+'</footer>';
-  var page=function(body,last){return '<section'+(last?' class="last"':'')+'>'+head+body+foot+'</section>';};
-  var cover=page('<small>'+e(LC_QUIZ_FULL_TITLE)+'</small><h1>'+e(name)+'，<br>留一點時間給自己。</h1><p class="muted">'+e(time)+'</p>'+p(r.opening.replace('{name}',name))+'<div class="grade">'+e(r.overall.grade)+'</div><h2>'+e(r.overall.title)+'</h2>'+p(r.summary)+p(r.scaleNote));
-  var pages='';for(var i=0;i<6;i+=2){pages+=page(r.dimensions.slice(i,i+2).map(function(d){return '<article><small>'+e(d.name)+(d.important?'　目前重要面向':'')+'</small><h2>'+e(d.grade)+'　'+e(d.title)+'</h2>'+p(d.description)+'</article>';}).join(''));}
-  var focus=r.priority.length?r.priority:r.strength;
-  var actions=r.dimensions.filter(function(d){return focus.indexOf(d.id)>=0;}).slice(0,2).map(function(d){return '<h3>'+e(d.name)+'</h3>'+p('問問自己：'+d.prompt)+p('這週可以試：'+d.action);}).join('');
-  return '<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4;margin:17mm}body{font-family:Arial,"Noto Sans TC",sans-serif;font-size:12px;line-height:1.75;color:#142337;margin:0}section{page-break-after:always;min-height:250mm}.last{page-break-after:auto}header{border-bottom:2px solid #ee774b;padding-bottom:14px;margin-bottom:24px;font-size:12px}header b{font-size:24px}h1{font-size:29px;line-height:1.5}h2{font-size:18px;line-height:1.6}h3{font-size:15px}p{margin:12px 0}small,.muted,footer{color:#617080}.grade{font-size:56px;color:#c6532d}article{margin-bottom:28px;page-break-inside:avoid}a{color:#b74d2a}footer{font-size:9px;margin-top:24px}</style></head><body>'+cover+pages+page('<h1>先選一件就好。</h1>'+actions+p(r.invitation)+'<p><a href="https://calendar.app.google/Vr5jfcaB2aAD35rN9">預約 30 分鐘免費初談</a></p>'+p(r.closing)+'<h3>也邀朋友留一點時間給自己</h3><p>可以分享測驗入口，保留這份私人報告給自己。</p><p><a href="https://www.maxupport.space/life-check">邀朋友做人生滿足度測驗</a></p><p><a href="mailto:maxupport@gmail.com">報告開啟或收信需要協助，請聯絡 Max</a></p><small>'+e(r.privacy)+'</small>',true)+'</body></html>';
-}
 function refreshLifeCheckCopy(){CacheService.getScriptCache().remove('lc-copy-'+LC_COPY_VERSION);lcLibrary_();console.log('私人回覆內容已驗證並更新。');}
 
 function activateLifeCheckCopy(){lcLibrary_(false);PropertiesService.getScriptProperties().setProperty('LIFE_CHECK_COPY_ACTIVE','true');console.log(JSON.stringify({active:true,version:LC_COPY_VERSION,mailQuota:MailApp.getRemainingDailyQuota(),lastMaintenance:PropertiesService.getScriptProperties().getProperty('LIFE_CHECK_LAST_MAINTENANCE')}));}
