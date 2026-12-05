@@ -87,3 +87,9 @@ GAS v2 已部署，完成 Google Drive 新增授權。2026-12-03 01:11（台北�
 雲端現有單檔「程式碼.gs」應依序合併 `Code.gs`、`Library.gs`、`Report.gs`，並保留既有 `appsscript.json` 與 Script Properties。不要只貼上 Code.gs 而漏掉模板。先備份雲端程式碼並讀回比對，再執行 `previewLifeCheckReportDesign` 和 `previewLifeCheckLongReportDesign`，分別使用虛構的一般與長內容產出擁有者私人 PDF；這兩個函式不寄信、不新增受測者紀錄。檢查實際 Google PDF 後，更新既有 Web App 部署版本，沿用原執行帳號、權限及服務網址。
 
 本次本機檢查涵蓋九個等級、略答、部分作答、情境落差、40 字稱呼與最長內容組合；30 項自動測試通過。修改內容庫後若大幅加長段落，應重新做 Google 原生 PDF 試排。既有已寄出的 PDF 保留原件，新產生的 PDF 使用新版型。
+
+### 圓體與字重（2026-12-05）
+
+報告改用 Google Fonts 的 Huninn（粉圓）繁體圓體，正文 10.5pt、500 字重並施加極輕微描邊，標題使用較粗字重。Maxupport 文字 Logo 保留原本 Arial 粗體。字型來源：https://github.com/justfont/Huninn ，OFL-1.1。CSS 由 Google Fonts 載入，不傳入姓名、作答或報告內容。
+
+正式啟用前，以隔離的 owner-only 預覽測試 Google 轉檔，並在 PDF 字型資源中確認 `Huninn-Regular` 存在，避免只改 CSS 名稱而被替代。保留既有字型 fallback；外部字型載入異常時，仍能產生可讀報告。既有回覆文字與內容庫版本沒有變更。
