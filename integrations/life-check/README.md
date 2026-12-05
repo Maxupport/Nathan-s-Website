@@ -73,3 +73,17 @@ GAS v2 已部署，完成 Google Drive 新增授權。2026-12-03 01:11（台北�
 實寄 PDF 只有 Max owner 與收件人 reader，資料夾與 Sheet 均只有 Max owner。Google 消費者帳號未接受原生 expirationTime，因此使用每5分鐘 maintainLifeCheck 撤銷；七天期限後於下一次成功排程移除，平台中斷會延遲並留下告警，不保證秒級到期。正式上線需維持觸發器與帳號授權有效。
 
 舊 bearer 網頁報告只為既有 v1 保留；新 PDF 不可透過 bearer report endpoint 讀取。MailApp回傳只代表接受寄信。額度不足排隊、已知製作失敗最多3次重試、可能已寄出的失敗停止重寄，待 Max 核對。資料要求刪除時只可先回覆已收到，完成實際刪除才可確認已刪除。
+
+## 2026-12-05 報告標準版型
+
+`Report.gs` 為唯一 PDF 版型來源，`Code.gs` 的 `lcPdfHtml_` 統一呼叫它；`Library.gs` 繼續從原私人 Google Sheet 取得已核可回覆。舊版內建文字也使用同一版型，不改變計分、核可狀態或寄送／共用規則。
+
+- A4：個人摘要與六面向總覽、六項完整解讀、下一步與預約入口。
+- 六個面向各自保留原文、反思問題與小行動；未作答面向維持留白，不產生推測。
+- 一般長度為五頁，每頁最多兩個面向。較長的情境補充自動獨立分頁，頁碼依實際分組更新，不縮小文字或裁切內容。
+- 沿用 Maxupport 文字 Logo、深藍與橘色；Google HTML 轉 PDF 可能省略底色，因此分隔、按鈕與重要文字也以線條和深色字呈現。
+- HTML 文字一律跳脫；外連固定為既有 Google 日曆、公開測驗入口及服務信箱，不插入私人權杖或 Email 作答資料。
+
+雲端現有單檔「程式碼.gs」應依序合併 `Code.gs`、`Library.gs`、`Report.gs`，並保留既有 `appsscript.json` 與 Script Properties。不要只貼上 Code.gs 而漏掉模板。先備份雲端程式碼並讀回比對，再執行 `previewLifeCheckReportDesign` 和 `previewLifeCheckLongReportDesign`，分別使用虛構的一般與長內容產出擁有者私人 PDF；這兩個函式不寄信、不新增受測者紀錄。檢查實際 Google PDF 後，更新既有 Web App 部署版本，沿用原執行帳號、權限及服務網址。
+
+本次本機檢查涵蓋九個等級、略答、部分作答、情境落差、40 字稱呼與最長內容組合；30 項自動測試通過。修改內容庫後若大幅加長段落，應重新做 Google 原生 PDF 試排。既有已寄出的 PDF 保留原件，新產生的 PDF 使用新版型。
