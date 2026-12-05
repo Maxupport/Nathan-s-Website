@@ -90,6 +90,6 @@ GAS v2 已部署，完成 Google Drive 新增授權。2026-12-03 01:11（台北�
 
 ### 圓體與字重（2026-12-05）
 
-報告改用 Google Fonts 的 Huninn（粉圓）繁體圓體，正文 10.5pt、500 字重並施加極輕微描邊，標題使用較粗字重。Maxupport 文字 Logo 保留原本 Arial 粗體。字型來源：https://github.com/justfont/Huninn ，OFL-1.1。CSS 由 Google Fonts 載入，不傳入姓名、作答或報告內容。
+報告改用 Google Fonts 的 Huninn（粉圓）繁體圓體，正文 10.5pt、500 字重，標題使用較粗字重。Maxupport 文字 Logo 保留原本 Arial 粗體。字型來源：https://github.com/justfont/Huninn ，OFL-1.1。CSS 由 Google Fonts 載入，不傳入姓名、作答或報告內容。
 
-正式啟用前，以隔離的 owner-only 預覽測試 Google 轉檔，並在 PDF 字型資源中確認 `Huninn-Regular` 存在，避免只改 CSS 名稱而被替代。保留既有字型 fallback；外部字型載入異常時，仍能產生可讀報告。既有回覆文字與內容庫版本沒有變更。
+正式啟用前，以隔離的 owner-only 預覽測試 Google 轉檔，並在 PDF 字型資源中確認 `Huninn-Regular` 存在，避免只改 CSS 名稱而被替代。保留既有字型 fallback；外部字型載入異常時，仍能產生可讀報告。既有回覆文字與內容庫版本沒有變更。避免文字描邊：Google 轉 PDF 會將描邊與填色重複寫入文字層，影響複製與輔助閱讀。
