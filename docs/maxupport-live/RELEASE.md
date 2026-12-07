@@ -52,4 +52,14 @@ Validation: 49 tests pass, TypeScript and LIVE ESLint pass, and the Vercel produ
 
 2026-12-07 performance workspace implementation prepared: owner-only `/live/stage`, private stage API, independent song progress/accompaniment overrides, manual single-show intake capture, card filtering, three handling states and undo. Stage updates do not publish shows or send reply emails. Original audience page remains separate. Raw intake column P tags only new submissions received while capture is active; offstage/legacy messages remain available separately. Ordinary inbox status is kept compatible with stage handling.
 
-Pre-deployment checks: 54 tests, TypeScript, LIVE ESLint and a complete local Next.js production build passed. Tests cover minimal private projection, capture tagging, capture exclusivity, progress persistence without snapshot changes, malformed URLs/commands, message retry deduplication, stale-write protection and undo. Production bridge remains v13 until Google reauthentication is completed; the new stage operations require the next bridge deployment. Google requested passkey reauthentication when opening the existing project, so live deployment and browser end-to-end validation are pending. Do not describe this workspace as live until those steps complete.
+2026-12-07 正式驗證完成：現有 Google 資料橋接器已更新為第 14 版；正式網站使用 `019cfc0b89114674df6ed8b9a1d255d8cea193b5`，Vercel READY，正式別名確認為 `www.maxupport.space` 與 `maxupport.space`。Google 重新登入已完成，前述待啟用狀態已解除，沒有新增專案或帳號權限。
+
+部署前發現正式網站已使用較新的 main。先將 `origin/main` 的 `ce85edc` 合併進功能分支，保留原網站與人生健檢的更新，再部署功能分支；沒有推送或合併 main。Draft PR 保留供驗收。
+
+驗證結果：54 項 LIVE 測試、30 項既有主站測試、TypeScript、LIVE ESLint 通過；正式建置 READY。實際本人登入後，歌曲「已唱／下一首」與復原、重整後進度保存通過。從正式觀眾頁送出一筆無聯絡方式、明確標示的「工作台系統測試」留言，工作台收到本場留言；稍後、演出後聯絡、已回答及復原均保存成功。未發布假演出或寄送觀眾演出預告，處理按鈕本身不寄信。
+
+瀏覽器發現工作台根類別與原觀眾頁街角插畫的 `.live-stage` 重名，造成大圓角裁切與點擊遮擋。已將工作台樣式改為獨立 `.live-performance`；正式讀回工作台圓角為 0、觀眾插畫保留原 48% 圓角與 440px 高度，滑鼠開始／停止收件均實測成功。觀眾頁六入口及原發布歌單的 12 個外部歌詞連結仍存在。
+
+驗證後停止本場收件，歌曲進度回復第一首、0/12 已唱；測試留言保留於「已致謝／現場已回答」，方便辨識。未變更原公開場次、歌曲主資料或伴奏覆寫。目前第 1 場日期仍為 2026-11-11 15:30；實際演出前請先確認日期、時間與地點。
+
+伴奏盤點：目前第 1 場 12 首中 9 首有網址，〈浪流連〉、〈Can You Feel the Love Tonight〉、〈你一定要幸福〉尚缺，已在工作台列出。可補充本場 HTTPS 連結；不將網址存在等同於音訊可播放／可離線。此次桌面瀏覽器通過，尚未驗收新工作台的 iPhone 實機、滑動手勢及實際音訊播放。
