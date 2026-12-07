@@ -1,0 +1,91 @@
+"use client";
+import Link from "next/link";
+import {useCallback,useEffect,useMemo,useRef,useState} from "react";
+import {stageLabels,stageQueue,stageUrl,type StageAction,type StageData,type StageMessage} from "@/lib/live/stage";
+export default function StageWorkspace({initialShowId}:{initialShowId:string}){
+  const [data,setData]=useState<StageData|null>(null),[error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);
+  const [scope,setScope]=useState("current"),[filter,setFilter]=useState("pending"),[topic,setTopic]=useState("全部"),[selected,setSelected]=useState("");
+  const [mobileTab,setMobileTab]=useState("songs"),[urlDraft,setUrlDraft]=useState(""),[newCount,setNewCount]=useState(0),[motion,setMotion]=useState("");
+  const [undo,setUndo]=useState<{message:StageMessage;revision:string}|null>(null);
+  const epoch=useRef(0);
+  const saving=useRef(false),reading=useRef(false),mounted=useRef(true),seen=useRef<Set<string>|null>(null);
+  const pointer=useRef<{x:number;y:number}|null>(null),songScroll=useRef<HTMLDivElement>(null);
+  const refresh=useCallback(async()=>{
+    if(reading.current||saving.current||document.visibilityState!=="visible")return;
+    reading.current=true;const generation=epoch.current;
+    try{
+      const r=await fetch('/api/live/admin/stage?show='+encodeURIComponent(initialShowId),{cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(30000)});
+      if(r.status===401)throw new Error("登入已過期，請回管理後台重新登入。");
+      const next=await r.json();if(!r.ok||next.ok!==true)throw new Error(next.error||"無法更新工作台。");
+      if(!mounted.current||saving.current||generation!==epoch.current)return;
+      const ids=new Set<string>(next.messages.map((m:StageMessage)=>m.id));
+      if(seen.current){const old=seen.current;const count=[...ids].filter(id=>!old.has(id)).length;if(count)setNewCount(n=>n+count);}
+      seen.current=ids;setData(next);setError("");
+    }catch(e){if(mounted.current)setError(e instanceof Error?e.message:"同步失敗，原畫面仍保留。");}
+    finally{reading.current=false;}
+  },[initialShowId]);
+  useEffect(()=>{mounted.current=true;void refresh();const interval=setInterval(()=>void refresh(),5000);const visible=()=>void refresh();document.addEventListener("visibilitychange",visible);return()=>{mounted.current=false;clearInterval(interval);document.removeEventListener("visibilitychange",visible);};},[refresh]);
+  useEffect(()=>{if(!urlDraft)return;const warn=(e:BeforeUnloadEvent)=>e.preventDefault();window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);},[urlDraft]);
+  const showId=data?.show.id;
+  useEffect(()=>{
+    if(!showId)return;
+    try{const saved=JSON.parse(sessionStorage.getItem('live-stage-view-'+showId)||'null');if(saved){if(["current","history"].includes(saved.scope))setScope(saved.scope);if(["pending","followup","answered","all"].includes(saved.filter))setFilter(saved.filter);if(typeof saved.selected==="string")setSelected(saved.selected);if(songScroll.current)songScroll.current.scrollTop=Number(saved.scroll)||0;}}catch{}
+  },[showId]);
+  useEffect(()=>{if(!showId)return;try{sessionStorage.setItem('live-stage-view-'+showId,JSON.stringify({scope,filter,selected,scroll:songScroll.current?.scrollTop||0}));}catch{}},[showId,scope,filter,selected]);
+  const queue=useMemo(()=>data?stageQueue(data.messages,data.show.id,scope,filter).filter(m=>topic==="全部"||(m.topic||(m.kind==="鼓勵"?"跟我說話":m.kind))===topic):[],[data,scope,filter,topic]);
+  const card=queue.find(m=>m.id===selected)||queue[0];
+  const song=data?.show.songs.find(s=>s.id===data.state.songId)||data?.show.songs[0];
+  const accompaniment=(id:string,urls:string[])=>stageUrl(data?.state.overrides[id])||urls.map(stageUrl).find(Boolean)||"";
+  async function write(body:Record<string,unknown>){
+    const r=await fetch('/api/live/admin/stage',{method:"PUT",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
+    if(r.status===401)throw new Error("登入已過期，請回管理後台登入。");
+    const result=await r.json();if(!r.ok||result.ok!==true)throw new Error(result.error||"尚未確認保存，請重試或重新整理確認。");return result;
+  }
+  async function progress(songId:string,doneIds:string[],overrides=data?.state.overrides||{}){
+    if(!data||saving.current)return;saving.current=true;epoch.current++;setBusy(true);setError("");
+    try{const r=await write({action:"progress",showId:data.show.id,revision:data.revision,songId,doneIds,overrides});setData(old=>old?{...old,state:r.state,revision:r.revision}:old);setNotice("歌曲進度已保存。");setUrlDraft("");}catch(e){setError(e instanceof Error?e.message:"尚未確認保存。");}finally{saving.current=false;setBusy(false);}
+  }
+  async function capture(){
+    if(!data||saving.current)return;saving.current=true;epoch.current++;setBusy(true);setError("");
+    try{const r=await write({action:"capture",showId:data.show.id,revision:data.revision,capturing:!data.state.capturing});setData(old=>old?{...old,state:r.state,revision:r.revision,captureShowId:r.state.capturing?old.show.id:""}:old);setNotice(r.state.capturing?"開始將新提交歸入本場；既有留言仍在歷史／場外。":"已停止本場收件；觀眾仍可留言，會放在場外。");}catch(e){setError(e instanceof Error?e.message:"尚未確認保存。");}finally{saving.current=false;setBusy(false);}
+  }
+  async function handleMessage(message:StageMessage,action:StageAction,restoreRevision?:string){
+    if(!data||saving.current)return;saving.current=true;epoch.current++;setBusy(true);setError("");
+    const operationId=crypto.randomUUID();
+    try{
+      const r=await write({action:"message",showId:data.show.id,revision:restoreRevision||message.revision,id:message.id,status:action,operationId});
+      const nextId=queue.find(m=>m.id!==message.id)?.id||"";
+      setMotion(action==="answered"?"right":"left");
+      await new Promise(resolve=>setTimeout(resolve,180));
+      setData(old=>old?{...old,messages:old.messages.map(m=>m.id===message.id?{...m,action,revision:r.revision}:m)}:old);
+      if(restoreRevision){setUndo(null);setSelected(message.id);}else{setUndo({message,revision:r.revision});setSelected(nextId);}
+      setNotice(restoreRevision?"已復原上一筆處理。":`${message.nickname||"一位朋友"}：${stageLabels[action]}，已保存；未寄信。`);
+    }catch(e){setError(e instanceof Error?e.message:"尚未確認保存，留言保留在原處。");}
+    finally{setMotion("");saving.current=false;setBusy(false);}
+  }
+  if(!data)return <main className="live-container live-section"><h1>演出工作台</h1><p role="status">{error||"正在載入歌單與留言…"}</p><button className="live-button" onClick={()=>void refresh()}>重新載入</button><Link href="/live/admin">回管理後台</Link></main>;
+  const currentIndex=data.show.songs.findIndex(s=>s.id===song?.id),locked=data.show.status==="performed";
+  const missing=data.show.songs.filter(s=>!accompaniment(s.id,s.urls));
+  return <main className="live-stage">
+    <header className="live-stage-header"><div><p className="live-eyebrow">MAXUPPORT LIVE / PRIVATE STAGE</p><h1>第 {data.show.sequence} 場・演出工作台</h1><p>{data.show.date.replace('T',' ')||"時間未設定"} · {data.show.location||"地點未設定"}</p></div>
+      <div className="live-stage-controls"><label>選擇場次<select aria-label="工作台場次" value={data.show.id} disabled={busy} onChange={e=>location.assign('/live/stage?show='+encodeURIComponent(e.target.value))}>{data.shows.map(s=><option key={s.id} value={s.id}>第 {s.sequence} 場 {s.status==="draft"?"草稿／排練":s.status==="performed"?"已演出":s.status==="current"?"演出中":"已發布"}</option>)}</select></label><button className="live-button" disabled={busy||locked||(!!data.captureShowId&&data.captureShowId!==data.show.id)} onClick={()=>void capture()}>{data.state.capturing?"停止本場收件":"開始接收本場新留言"}</button><Link href="/live/admin">管理後台</Link><a href="/live" target="_blank" rel="noopener noreferrer">聽眾頁 ↗</a></div>
+    </header>
+    <div className="live-stage-status" aria-live="polite"><span>{data.state.capturing?"● 本場收件中":"○ 尚未接收本場新留言"} · 最近同步 {new Date(data.serverTime).toLocaleTimeString('zh-TW',{hour12:false})}</span><button disabled={busy} onClick={()=>void refresh()}>立即更新</button>{data.captureShowId&&data.captureShowId!==data.show.id&&<span>另一場正在收件，請先前往該場停止。</span>}<span role={error?"alert":"status"}>{error||notice||"每 5 秒更新；進入工作台不會發布歌單或寄信。"}</span></div>
+    <nav className="live-stage-mobile-tabs" aria-label="工作台分區"><button aria-pressed={mobileTab==="songs"} onClick={()=>setMobileTab("songs")}>歌單與伴奏</button><button aria-pressed={mobileTab==="messages"} onClick={()=>setMobileTab("messages")}>觀眾留言（{queue.length}）</button></nav>
+    <div className="live-stage-columns">
+      <section className={'live-stage-panel '+(mobileTab==="songs"?'mobile-active':'')} aria-label="歌單與伴奏"><h2>歌單與伴奏 <small>{data.state.doneIds.length}/{data.show.songs.length} 已唱</small></h2>
+        {missing.length>0&&<details className="live-stage-warning"><summary>{missing.length} 首缺少伴奏網址，請演出前補齊</summary><p>{missing.map(s=>s.title).join('、')}</p></details>}
+        {song&&<div className="live-stage-current"><span>目前歌曲</span><h3>{song.title}</h3><p>{song.artist}</p>{accompaniment(song.id,song.urls)?<a className="live-button" href={accompaniment(song.id,song.urls)} target="_blank" rel="noopener noreferrer">開啟本首伴奏 ↗</a>:<p>尚未設定伴奏，不會自動開啟演唱版影片。</p>}<div className="live-stage-song-nav"><button disabled={busy||locked||currentIndex<=0} onClick={()=>void progress(data.show.songs[currentIndex-1].id,data.state.doneIds)}>上一首</button><button disabled={busy||locked} onClick={()=>void progress(data.show.songs[Math.min(currentIndex+1,data.show.songs.length-1)].id,[...new Set([...data.state.doneIds,song.id])])}>本首已唱・下一首</button>{data.state.doneIds.includes(song.id)&&<button disabled={busy||locked} onClick={()=>void progress(song.id,data.state.doneIds.filter(id=>id!==song.id))}>取消本首已唱標記</button>}</div><details><summary>選擇／補充本首伴奏</summary>{song.urls.length>1&&<label>已收錄版本<select aria-label="選擇伴奏版本" disabled={busy||locked} value={data.state.overrides[song.id]||song.urls[0]} onChange={e=>void progress(song.id,data.state.doneIds,{...data.state.overrides,[song.id]:e.target.value})}>{[...new Set([...song.urls,...(data.state.overrides[song.id]?[data.state.overrides[song.id]]:[])])].map((u,i)=><option key={u} value={u}>版本 {i+1}：{u}</option>)}</select></label>}<label>本場使用的 HTTPS 伴奏網址<input type="url" aria-label="本場伴奏網址" maxLength={2000} placeholder="https://…" value={urlDraft} disabled={busy||locked} onChange={e=>setUrlDraft(e.target.value)}/></label><button disabled={busy||locked||!stageUrl(urlDraft)} onClick={()=>void progress(song.id,data.state.doneIds,{...data.state.overrides,[song.id]:stageUrl(urlDraft)})}>儲存本場伴奏</button><p>只調整本場工作台，不更動歌庫及公開歌單。外站可能有廣告，請事先試播。</p></details></div>}
+        <div className="live-stage-song-list" ref={songScroll} onScroll={()=>{try{sessionStorage.setItem('live-stage-view-'+data.show.id,JSON.stringify({scope,filter,selected,scroll:songScroll.current?.scrollTop||0}));}catch{}}}><ol>{data.show.songs.map((s,i)=><li key={s.id} className={song?.id===s.id?'current':''}><button disabled={busy||locked} onClick={()=>void progress(s.id,data.state.doneIds)}><span>{String(i+1).padStart(2,'0')}</span><span><strong>{s.title}</strong><small>{s.artist} · {data.state.doneIds.includes(s.id)?"已唱":song?.id===s.id?"目前歌曲":"尚未演唱"}</small></span></button>{accompaniment(s.id,s.urls)?<a href={accompaniment(s.id,s.urls)} target="_blank" rel="noopener noreferrer" aria-label={`${s.title}伴奏`}>伴奏 ↗</a>:<span>缺伴奏</span>}</li>)}</ol></div>
+      </section>
+      <section className={'live-stage-panel '+(mobileTab==="messages"?'mobile-active':'')} aria-label="觀眾留言卡片"><h2>觀眾留言 <small>{queue.length} 則</small></h2><div className="live-stage-filters"><label>留言來源<select value={scope} onChange={e=>{setScope(e.target.value);setSelected("");}}><option value="current">本場留言</option><option value="history">歷史／場外留言</option></select></label><label>處理狀態<select value={filter} onChange={e=>{setFilter(e.target.value);setSelected("");}}><option value="pending">待處理／稍後再看</option><option value="followup">演出後聯絡</option><option value="answered">已致謝／現場已回答</option><option value="all">全部狀態</option></select></label><label>留言分類<select value={topic} onChange={e=>{setTopic(e.target.value);setSelected("");}}>{['全部','點歌','人生職涯','聲音優化','創業想法','保險評估','跟我說話','聯絡'].map(t=><option key={t}>{t}</option>)}</select></label></div>
+        {newCount>0&&<button className="live-stage-new" onClick={()=>{setSelected(queue[queue.length-1]?.id||"");setNewCount(0);}}>收到 {newCount} 則新留言・查看新增</button>}
+        <div className="live-stage-card-area">{card?<article className={'live-stage-message '+motion} onPointerDown={e=>{if(!(e.target as Element).closest('button,a,input,select,textarea'))pointer.current={x:e.clientX,y:e.clientY};}} onPointerCancel={()=>{pointer.current=null;}} onPointerUp={e=>{const start=pointer.current;pointer.current=null;if(!start||busy||Math.abs(e.clientY-start.y)>60)return;const dx=e.clientX-start.x;if(Math.abs(dx)>100)void handleMessage(card,dx>0?'answered':'later');}}>
+          <div className="live-stage-badges"><span>{card.topic||(card.kind==="鼓勵"?"跟我說話":card.kind)}</span><span>{stageLabels[card.action]}</span><time>{new Date(card.createdAt).toLocaleString('zh-TW',{hour12:false})}</time></div><h3>{card.nickname.trim()||"一位朋友"}</h3>{card.title&&<p className="live-stage-request-song">想聽：{card.title} {card.artist&&`／${card.artist}`}</p>}<p className="live-stage-message-text">{card.message||"這位朋友留下了一首想聽的歌。"}</p><small>{card.hasContact?"已留聯絡方式；需要深入聊可標記演出後聯絡。":"未留聯絡方式，可以現場致謝或回答。"}</small>
+          <div className="live-stage-message-actions"><button disabled={busy} onClick={()=>void handleMessage(card,'later')}>← 稍後再看</button><button disabled={busy} onClick={()=>void handleMessage(card,'followup')}>演出後聯絡</button><button className="live-button" disabled={busy} onClick={()=>void handleMessage(card,'answered')}>已致謝／現場已回答 →</button></div><p className="live-stage-help">滑左：稍後再看 · 滑右：已回答。只記錄狀態，不刪除、不寄信。</p>
+        </article>:<div className="live-stage-empty"><h3>目前沒有符合的留言</h3><p>{scope==="current"?"按上方「開始接收本場新留言」，再用 QR Code 送出測試；以前的留言在歷史／場外。":"可以切換分類或處理狀態查看其他留言。"}</p></div>}</div>
+        <div className="live-stage-message-footer"><button disabled={!card||queue.length<2||busy} onClick={()=>{const index=queue.findIndex(m=>m.id===card?.id);setSelected(queue[(index+1)%queue.length].id);}}>換下一張（不改狀態）</button>{undo&&<button disabled={busy} onClick={()=>void handleMessage(undo.message,undo.message.action,undo.revision)}>復原上一筆處理</button>}<Link href="/live/admin">演出後到收件匣聯絡</Link></div>
+      </section>
+    </div>
+  </main>;
+}

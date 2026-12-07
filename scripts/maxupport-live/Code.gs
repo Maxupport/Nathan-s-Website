@@ -112,6 +112,7 @@ function doPost(e) {
         expected.charCodeAt(i) ^ (envelope.signature.charCodeAt(i) || 0);
     if (difference !== 0) return output({ ok: false });
     const request = JSON.parse(envelope.payload);
+    if (request.operation === "stageRead") return output(liveStageOperation(request, SpreadsheetApp.openById(spreadsheetId)));
     if (request.operation === "servicesRead") return output(liveServiceOperation(request, SpreadsheetApp.openById(spreadsheetId)));
     // Reads never hold the write lock: audience polling must not block intake.
     if (request.operation === "adminRead" || request.operation === "publicRead")
@@ -119,13 +120,14 @@ function doPost(e) {
         liveAdminOperation(request, SpreadsheetApp.openById(spreadsheetId)),
       );
     if (
-      ["servicesSave", "adminSave", "notificationClaim", "notificationResult", "unsubscribe", "subscriptionPreference"].indexOf(
+      ["stageSave", "servicesSave", "adminSave", "notificationClaim", "notificationResult", "unsubscribe", "subscriptionPreference"].indexOf(
         request.operation,
       ) !== -1
     ) {
       lock = LockService.getScriptLock();
       if (!lock.tryLock(5000)) return output({ ok: false });
       const book = SpreadsheetApp.openById(spreadsheetId);
+      if (request.operation === "stageSave") return output(liveStageOperation(request, book));
       if (request.operation === "servicesSave") return output(liveServiceOperation(request, book));
       if (request.operation === "unsubscribe") return output(liveUnsubscribe(request, book));
       if (request.operation === "subscriptionPreference") return output(liveSubscriptionPreference(request, book));
@@ -237,6 +239,7 @@ function doPost(e) {
     SpreadsheetApp.flush();
     liveQueueNotice(book, "owner", s.id, "");
     liveUpdateSongCounts(book);
+    try { liveStageTag(book, sheet, count + 1); } catch (tagError) { /* Keep successful intake; untagged submissions remain visible offstage. */ }
     return output({ ok: true, id: s.id, savedAt: savedAt, duplicate: false,
       subscription: ["點歌", "提問"].indexOf(s.kind) !== -1 ? livePreferenceReceipt(book, s.email, s.id) : null });
   } catch (error) {
@@ -857,4 +860,76 @@ function liveServiceOperation(request, book) {
   if (rows.length > 6) sheet.getRange(8, 1, rows.length - 6, 5).clearContent();
   SpreadsheetApp.flush();
   return {ok: true, services: normalized, revision: revisionOf(liveRows(book, "LIVE 服務連結", 5))};
+}
+
+function liveStageHash(value) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify(value), Utilities.Charset.UTF_8).map(function (b) { return ("0" + ((b + 256) % 256).toString(16)).slice(-2); }).join("");
+}
+function liveStageTag(book, rawSheet, row) {
+  const active = liveRows(book, "LIVE 演出工作台", 3).find(function (r) { return r[0] && JSON.parse(r[1]).capturing === true; });
+  if (!active) return;
+  const activeShow = liveRows(book, "LIVE 演出資料", 3).find(function (r) { return r[0] === active[0]; });
+  if (!activeShow || JSON.parse(activeShow[1]).status === "performed") return;
+  const header = rawSheet.getRange(1, 16).getValue();
+  if (header && header !== "場次 ID") return;
+  if (!header) rawSheet.getRange(1, 16).setValue("場次 ID");
+  rawSheet.getRange(row, 16).setValue(active[0]);
+}
+function liveStageOperation(request, book) {
+  const shows = liveRows(book, "LIVE 演出資料", 3).filter(function (r) { return r[0]; }).map(function (r) { return JSON.parse(r[1]); });
+  const show = request.showId ? shows.find(function (s) { return s.id === request.showId; }) : (shows.find(function (s) { return s.status === "current"; }) || shows.find(function (s) { return s.status === "next"; }) || shows[shows.length - 1]);
+  if (!show) return {ok: false};
+  const stateRows = liveRows(book, "LIVE 演出工作台", 3);
+  const stateIndex = stateRows.findIndex(function (r) { return r[0] === show.id; });
+  const stateRow = stateIndex < 0 ? [] : stateRows[stateIndex];
+  const state = stateRow.length ? JSON.parse(stateRow[1]) : {songId: show.items[0] ? show.items[0].song.id : "", doneIds: [], overrides: {}, capturing: false};
+  const revision = liveStageHash(stateRow);
+  const active = stateRows.find(function (r) { return r[0] && shows.some(function (s) {return s.id === r[0] && s.status !== "performed";}) && JSON.parse(r[1]).capturing === true; });
+  if (show.status === "performed") state.capturing = false;
+  const raw = liveRows(book, "互動原始紀錄", 16).filter(function (r) { return r[0]; });
+  const records = liveRows(book, "LIVE 現場留言處理", 5);
+  if (request.operation === "stageRead") {
+    const library = liveRows(book, "歌曲主資料", 19);
+    return {ok: true, shows: shows.map(function (s) { return {id:s.id, sequence:s.sequence, status:s.status}; }),
+      show: {id:show.id,sequence:show.sequence,date:show.date,location:show.location,status:show.status,songs:show.items.map(function (item) {
+        const row = library.find(function (r) { return r[0] === item.song.id; });
+        const urls = String(row ? row[9] || "" : "").split(/\s+/).filter(function (url) { return url && liveSafeLyrics(url) === url; });
+        return {id:item.song.id,title:item.song.title,artist:item.song.artist,urls:urls};
+      })}, state:state, revision:revision, captureShowId:active ? active[0] : "", serverTime:new Date().toISOString(),
+      messages:raw.filter(function (r) { return ["點歌","提問","鼓勵","聯絡"].indexOf(r[2]) >= 0; }).map(function (r) {
+        const record = records.find(function (v) { return v[0] === r[0]; }) || [];
+        return {id:r[0],showId:String(r[15] || ""),nickname:String(r[4] || "一位朋友"),kind:r[2],topic:String(r[3] || ""),title:String(r[7] || ""),artist:String(r[8] || ""),message:String(r[9] || ""),createdAt:r[1],hasContact:!!(r[5] || r[6]),action:r[13] === "已完成" ? "answered" : r[13] === "處理中" ? "followup" : record[2] === "later" ? "later" : "new",revision:liveStageHash([record,r[13]])};
+      })};
+  }
+  if (request.operation !== "stageSave") return {ok:false};
+  if (request.action === "message") {
+    const itemIndex = raw.findIndex(function (r) { return r[0] === request.id; });
+    if (itemIndex < 0 || ["new","later","followup","answered"].indexOf(request.status) < 0 || !/^[a-f0-9-]{36}$/.test(String(request.operationId))) return {ok:false};
+    const i = records.findIndex(function (r) { return r[0] === request.id; }), old = i < 0 ? [] : records[i];
+    if (old[3] === request.operationId && old[2] === request.status) return {ok:true,revision:liveStageHash([old,raw[itemIndex][13]])};
+    if (request.revision !== liveStageHash([old,raw[itemIndex][13]])) return {ok:false,conflict:true};
+    let sheet = book.getSheetByName("LIVE 現場留言處理");
+    if (!sheet) {sheet=book.insertSheet("LIVE 現場留言處理");sheet.getRange(1,1,1,5).setValues([["提交 ID","操作場次 ID","現場狀態","操作 ID","更新時間"]]);sheet.setFrozenRows(1);}
+    const row = [request.id,show.id,request.status,request.operationId,new Date().toISOString()];
+    sheet.getRange(i < 0 ? sheet.getLastRow()+1 : i+2,1,1,5).setValues([row]);
+    // Keep the ordinary inbox useful for later follow-up. Never send email here.
+    const source = liveRows(book,"互動原始紀錄",16).findIndex(function (r) {return r[0] === request.id;});
+    book.getSheetByName("互動原始紀錄").getRange(source+2,14).setValue(request.status === "answered" ? "已完成" : request.status === "followup" ? "處理中" : "待處理");
+    return {ok:true,revision:liveStageHash([row,request.status === "answered" ? "已完成" : request.status === "followup" ? "處理中" : "待處理"])};
+  }
+  if (request.revision !== revision) return {ok:false,conflict:true};
+  if (request.action === "capture") {
+    if (typeof request.capturing !== "boolean" || (request.capturing && (show.status === "performed" || (active && active[0] !== show.id)))) return {ok:false,conflict:true};
+    state.capturing = request.capturing;
+  } else if (request.action === "progress") {
+    const ids = show.items.map(function (item) {return item.song.id;});
+    if (show.status === "performed" || typeof request.songId !== "string" || (request.songId && ids.indexOf(request.songId)<0) || !Array.isArray(request.doneIds) || request.doneIds.some(function(id){return ids.indexOf(id)<0;}) || !request.overrides || typeof request.overrides !== "object" || Array.isArray(request.overrides)) return {ok:false};
+    if(Object.keys(request.overrides).some(function(id){return ids.indexOf(id)<0 || liveSafeLyrics(request.overrides[id]) !== request.overrides[id] || !request.overrides[id];}))return {ok:false};
+    state.songId=request.songId; state.doneIds=request.doneIds; state.overrides=request.overrides;
+  } else return {ok:false};
+  let sheet = book.getSheetByName("LIVE 演出工作台");
+  if(!sheet){sheet=book.insertSheet("LIVE 演出工作台");sheet.getRange(1,1,1,3).setValues([["場次 ID","工作台 JSON","更新時間"]]);sheet.setFrozenRows(1);}
+  const row = [show.id,JSON.stringify(state),new Date().toISOString()];
+  sheet.getRange(stateIndex < 0 ? sheet.getLastRow()+1 : stateIndex+2,1,1,3).setValues([row]);
+  return {ok:true,state:state,revision:liveStageHash(row)};
 }

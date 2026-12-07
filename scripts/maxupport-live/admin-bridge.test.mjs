@@ -111,6 +111,8 @@ function harness(enabled = false) {
     JSON.parse(JSON.stringify(context.liveAdminOperation(request, book)));
   return {
     call,
+    stage: (request) => JSON.parse(JSON.stringify(context.liveStageOperation(request, book))),
+    tagStage: (row) => context.liveStageTag(book, book.getSheetByName("互動原始紀錄"), row),
     service: (request) => JSON.parse(JSON.stringify(context.liveServiceOperation(request, book))),
     tables,
     subscribe: (email, id) => context.liveSubscribe(book, email, id),
@@ -381,4 +383,53 @@ test("bridge refuses invalid services before creating or modifying a sheet", () 
     assert.equal(h.service({operation: "servicesSave", revision: state.revision, services: state.services}).ok, false);
     assert.equal(h.tables["LIVE 服務連結"], undefined);
   }
+});
+
+function seedStage(h) {
+  const show = {id:"show-stage",sequence:1,date:"2026-12-07T15:30",location:"Test",status:"draft",items:[{song:{id:"S001",title:"Test song",artist:"Artist"},slot:"機動"}]};
+  h.tables["LIVE 演出資料"] = [["場次 ID","資料 JSON"],[show.id,JSON.stringify(show)]];
+  h.tables["歌曲主資料"][1][9] = "https://www.youtube.com/watch?v=12345678901";
+  return show;
+}
+test("stage read is private/minimal, captures only new messages and protects other shows",()=>{
+ const h=harness(),show=seedStage(h),read=h.stage({operation:"stageRead",showId:show.id});
+ assert.equal(read.show.songs[0].urls.length,1);
+ assert.equal(read.messages[0].showId,"");
+ assert.equal(JSON.stringify(read).includes("private@example.com"),false);
+ assert.equal(h.tables["LIVE 演出工作台"],undefined);
+ const started=h.stage({operation:"stageSave",showId:show.id,action:"capture",capturing:true,revision:read.revision});
+ assert.equal(started.ok,true);
+ h.tables["互動原始紀錄"].push(["new-live","2026-12-07T08:00:00Z","鼓勵","","Nick"]);
+ h.tagStage(3);
+ assert.equal(h.tables["互動原始紀錄"][2][15],show.id);
+ assert.equal(h.tables["互動原始紀錄"][1][15],undefined);
+ const second={...show,id:"other-show",sequence:2};h.tables["LIVE 演出資料"].push([second.id,JSON.stringify(second)]);
+ const other=h.stage({operation:"stageRead",showId:second.id});
+ assert.equal(h.stage({operation:"stageSave",showId:second.id,action:"capture",capturing:true,revision:other.revision}).conflict,true);
+ assert.equal(h.tables["LIVE 通知佇列"],undefined);
+});
+test("stage progress persists but never edits published snapshots or invalid song references",()=>{
+ const h=harness(),show=seedStage(h),snapshot=h.tables["LIVE 演出資料"][1][1];
+ const read=h.stage({operation:"stageRead",showId:show.id});
+ const body={operation:"stageSave",action:"progress",showId:show.id,revision:read.revision,songId:"S001",doneIds:["S001"],overrides:{S001:"https://example.com/backing"}};
+ assert.equal(h.stage(body).ok,true);
+ assert.equal(h.stage({operation:"stageRead",showId:show.id}).state.overrides.S001,body.overrides.S001);
+ assert.equal(h.tables["LIVE 演出資料"][1][1],snapshot);
+ assert.equal(h.stage(body).conflict,true);
+ const state=h.stage({operation:"stageRead",showId:show.id});
+ assert.equal(h.stage({...body,revision:state.revision,songId:"missing"}).ok,false);
+ assert.equal(h.stage({...body,revision:state.revision,overrides:{S001:"javascript:bad"}}).ok,false);
+});
+test("stage message processing supports undo, idempotent retry and rejects stale writes without sending mail",()=>{
+ const h=harness(),show=seedStage(h),read=h.stage({operation:"stageRead",showId:show.id}),message=read.messages[0];
+ const body={operation:"stageSave",action:"message",showId:show.id,id:message.id,revision:message.revision,status:"answered",operationId:"00000000-0000-4000-8000-000000000001"};
+ const saved=h.stage(body);assert.equal(saved.ok,true);
+ assert.equal(h.tables["互動原始紀錄"][1][13],"已完成");
+ assert.equal(h.stage(body).ok,true);
+ assert.equal(h.stage({...body,status:"followup",operationId:"00000000-0000-4000-8000-000000000002"}).conflict,true);
+ const undone=h.stage({...body,revision:saved.revision,status:"new",operationId:"00000000-0000-4000-8000-000000000003"});
+ assert.equal(undone.ok,true);
+ assert.equal(h.stage({operation:"stageRead",showId:show.id}).messages[0].action,"new");
+ assert.equal(h.tables["互動原始紀錄"][1][5],"private@example.com");
+ assert.equal(h.tables["LIVE 通知佇列"],undefined);
 });

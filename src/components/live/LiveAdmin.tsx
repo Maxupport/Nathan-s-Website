@@ -470,6 +470,7 @@ export default function LiveAdmin() {
                         SETLIST / {show.items.length} SONGS
                       </p>
                       <h2>第 {show.sequence} 場歌單</h2>
+                      {managed && <Link className="live-button secondary" href={`/live/stage?show=${encodeURIComponent(show.id)}`}>進入本場演出工作台 ↗</Link>}
                     </div>
                     <span className="live-pill">
                       {show.status === "draft" ? "可編輯" : "發布快照"}
