@@ -1,4 +1,5 @@
 // Using native fetch to bypass Turbopack CJS Edge-runtime bundling bugs from the official Notion SDK
+import { resolveBlogSlug, findBlogPost } from './blog-links.mjs';
 export interface Post {
   id: string;
   slug: string;
@@ -75,7 +76,7 @@ export const getPublishedPosts = async (withExcerpts = false): Promise<Post[]> =
         id: page.id,
         title: getPropertyText(p['標題'] || p.Title || p.Name),
         excerpt: getPropertyText(p['文字'] || p['內文'] || p['簡介'] || p.Text || p.Excerpt || p.Description),
-        slug: getPropertyText(p['短網址'] || p.Slug || p.URL).replace(/[?#&/]/g, '').trim(),
+        slug: resolveBlogSlug(page.id, [p['短網址'], p.Slug, p.URL].map(getPropertyText)),
         status: getPropertyText(p['發布狀態'] || p.Status),
         tags: getPropertyTags(p['#標籤'] || p.Tags || p['標籤']),
         cover: getPropertyCover(p['封面圖'] || p.Cover || p.Thumbnail),
@@ -221,29 +222,7 @@ const fetchNotionBlocksAsMarkdown = async (blockId: string): Promise<string> => 
 export const getSinglePost = async (slug: string) => {
   const posts = await getPublishedPosts(false);
   
-  let targetSlug = slug;
-  try {
-    targetSlug = decodeURIComponent(slug);
-  } catch(e) {
-    console.warn("Could not decode slug:", slug);
-  }
-  
-  const normalizedTargetSlug = targetSlug.trim().toLowerCase().replace(/\s+/g, '');
-  
-  const post = posts.find((p) => {
-    if (!p.slug) return false;
-    const normalizedPostSlug = p.slug.trim().toLowerCase().replace(/\s+/g, '');
-    
-    // Direct matches
-    if (normalizedPostSlug === normalizedTargetSlug) return true;
-    if (encodeURIComponent(normalizedPostSlug) === normalizedTargetSlug) return true;
-    
-    // Length-safe substring matches (fallback for weird character encodings boundary issues)
-    if (normalizedTargetSlug.length >= 2 && normalizedPostSlug.includes(normalizedTargetSlug)) return true;
-    if (normalizedPostSlug.length >= 2 && normalizedTargetSlug.includes(normalizedPostSlug)) return true;
-    
-    return false;
-  });
+  const post = findBlogPost(posts, slug);
   
   if (!post) return null;
 

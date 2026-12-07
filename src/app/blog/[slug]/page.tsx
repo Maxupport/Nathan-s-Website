@@ -4,22 +4,23 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import Link from 'next/link';
 import { ArrowLeft, Calendar, Tag } from 'lucide-react';
+import { blogHref, isExternalBlogSlug } from '@/lib/blog-links.mjs';
 
 export const revalidate = 60; // ISR cache timing
 
 export async function generateStaticParams() {
   const posts = await getPublishedPosts();
-  return posts.map((post) => ({
+  return posts.filter(post => !isExternalBlogSlug(post.slug)).map((post) => ({
     slug: post.slug,
   }));
 }
 
-export async function generateMetadata(props: any) {
+export async function generateMetadata(props: { params: Promise<{ slug: string }> }) {
   const params = await props.params;
   const data = await getSinglePost(params.slug);
   if (!data) return { title: 'Not Found' };
   
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.maxupport.com';
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.maxupport.space';
   
   return {
     title: `${data.post.title} | Maxupport 深度文章`,
@@ -43,7 +44,7 @@ export async function generateMetadata(props: any) {
   };
 }
 
-export default async function BlogPostPage(props: any) {
+export default async function BlogPostPage(props: { params: Promise<{ slug: string }> }) {
   const params = await props.params;
   const data = await getSinglePost(params.slug);
   
@@ -53,7 +54,7 @@ export default async function BlogPostPage(props: any) {
 
   const { post, markdown, nextPost } = data;
 
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.maxupport.com';
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.maxupport.space';
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -78,10 +79,10 @@ export default async function BlogPostPage(props: any) {
       />
       <nav className="border-b border-white/5 bg-slate-950/80 backdrop-blur-xl sticky top-0 z-50">
         <div className="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
-          <a href="/#blog" className="text-slate-400 hover:text-white flex items-center transition-colors text-sm font-medium">
+          <Link href="/#blog" className="text-slate-400 hover:text-white flex items-center transition-colors text-sm font-medium">
             <ArrowLeft size={16} className="mr-2" />
             返回深度文章列表
-          </a>
+          </Link>
           <div className="text-sm font-extrabold tracking-tighter text-white">Maxupport</div>
         </div>
       </nav>
@@ -113,9 +114,10 @@ export default async function BlogPostPage(props: any) {
 
         <div className="mt-24 pt-10 border-t border-white/10 flex flex-col md:flex-row gap-6 items-center justify-between">
           {nextPost && (
-            <Link 
-              href={nextPost.slug.startsWith('http') ? nextPost.slug : `/blog/${nextPost.slug}`}
-              target={nextPost.slug.startsWith('http') ? "_blank" : undefined}
+            <Link
+              href={blogHref(nextPost.slug)}
+              target={isExternalBlogSlug(nextPost.slug) ? "_blank" : undefined}
+              rel={isExternalBlogSlug(nextPost.slug) ? "noopener noreferrer" : undefined}
               className="w-full md:w-1/2 text-left px-6 py-5 rounded-2xl bg-slate-900 border border-white/5 text-slate-300 hover:border-sky-500/30 transition-all shadow-xl hover:shadow-[0_10px_30px_rgba(14,165,233,0.1)] group"
             >
               <div className="text-xs text-slate-500 mb-1.5 font-medium tracking-wider">再讀一篇</div>
@@ -123,12 +125,12 @@ export default async function BlogPostPage(props: any) {
             </Link>
           )}
           
-          <a 
+          <Link
             href="/#contact"
             className="w-full md:w-auto text-center px-10 py-5 rounded-2xl bg-gradient-to-r from-orange-500 to-orange-400 text-white font-bold hover:to-orange-500 transition-all shadow-[0_0_30px_rgba(249,115,22,0.3)] hover:shadow-[0_0_40px_rgba(249,115,22,0.5)] md:ml-auto shrink-0 text-lg"
           >
             與 Max 聊聊
-          </a>
+          </Link>
         </div>
       </main>
       
