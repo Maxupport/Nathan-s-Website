@@ -894,7 +894,7 @@ function liveStageOperation(request, book) {
       show: {id:show.id,sequence:show.sequence,date:show.date,location:show.location,status:show.status,songs:show.items.map(function (item) {
         const row = library.find(function (r) { return r[0] === item.song.id; });
         const urls = String(row ? row[9] || "" : "").split(/\s+/).filter(function (url) { return url && liveSafeLyrics(url) === url; });
-        return {id:item.song.id,title:item.song.title,artist:item.song.artist,urls:urls};
+        return {id:item.song.id,title:item.song.title,artist:item.song.artist,urls:urls,backingRevision:liveStageHash(row ? row[9] || "" : "")};
       })}, state:state, revision:revision, captureShowId:active ? active[0] : "", serverTime:new Date().toISOString(),
       messages:raw.filter(function (r) { return ["點歌","提問","鼓勵","聯絡"].indexOf(r[2]) >= 0; }).map(function (r) {
         const record = records.find(function (v) { return v[0] === r[0]; }) || [];
@@ -921,6 +921,23 @@ function liveStageOperation(request, book) {
   if (request.action === "capture") {
     if (typeof request.capturing !== "boolean" || (request.capturing && (show.status === "performed" || (active && active[0] !== show.id)))) return {ok:false,conflict:true};
     state.capturing = request.capturing;
+  } else if (request.action === "backing") {
+    if(show.status === "performed" || !show.items.some(function(item){return item.song.id === request.songId;}) || !request.url || liveSafeLyrics(request.url) !== request.url) return {ok:false};
+    const library=liveRows(book,"歌曲主資料",19), index=library.findIndex(function(r){return r[0] === request.songId;});
+    if(index<0)return {ok:false};
+    const cell=library[index][9] || "", urls=String(cell).split(/\s+/).filter(Boolean);
+    // A lost response can retry the same append; never replace another editor's new default.
+    if(request.backingRevision !== liveStageHash(cell) && urls[0] !== request.url)return {ok:false,conflict:true};
+    const merged=[request.url].concat(urls.filter(function(u){return u !== request.url;}));
+    const value=merged.join("\n");
+    book.getSheetByName("歌曲主資料").getRange(index+2,10).setValue(value);
+    state.overrides[request.songId]=request.url;
+    // Only column J changes. Public show snapshots, other song fields and email queues are untouched.
+    let sheet=book.getSheetByName("LIVE 演出工作台");
+    if(!sheet){sheet=book.insertSheet("LIVE 演出工作台");sheet.getRange(1,1,1,3).setValues([["場次 ID","工作台 JSON","更新時間"]]);sheet.setFrozenRows(1);}
+    const row=[show.id,JSON.stringify(state),new Date().toISOString()];
+    sheet.getRange(stateIndex<0?sheet.getLastRow()+1:stateIndex+2,1,1,3).setValues([row]);
+    return {ok:true,state:state,revision:liveStageHash(row),songId:request.songId,urls:merged.filter(function(u){return liveSafeLyrics(u) === u;}),backingRevision:liveStageHash(value)};
   } else if (request.action === "progress") {
     const ids = show.items.map(function (item) {return item.song.id;});
     if (show.status === "performed" || typeof request.songId !== "string" || (request.songId && ids.indexOf(request.songId)<0) || !Array.isArray(request.doneIds) || request.doneIds.some(function(id){return ids.indexOf(id)<0;}) || !request.overrides || typeof request.overrides !== "object" || Array.isArray(request.overrides)) return {ok:false};

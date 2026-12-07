@@ -15,3 +15,9 @@ test("stage queues separate current/offstage and followup/answered without remov
  assert.deepEqual(stageQueue(messages,'show','history','pending').map(m=>m.id),['c']);
  assert.equal(messages.length,4);
 });
+test('master backing writes validate URL and independent song revision',()=>{
+ const body={action:'backing',showId:'show',revision:'a'.repeat(64),songId:'song',url:'https://example.com/kala',backingRevision:'b'.repeat(64),email:'private'};
+ assert.equal(validateStageWrite(body).email,undefined);
+ for(const url of ['javascript:bad','http://example.com','https://a:b@example.com'])assert.throws(()=>validateStageWrite({...body,url}));
+ assert.throws(()=>validateStageWrite({...body,backingRevision:''}));
+});
