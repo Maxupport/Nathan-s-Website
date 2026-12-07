@@ -1,5 +1,7 @@
 # 上線與驗證紀錄
 
+2026-12-07 main 整合驗證基準：使用者已明確授權合併 PR #1。合併前重新 fetch，main 為 ce85edc 且已包含於功能分支，沒有覆蓋其他主站變更。59 項 LIVE 測試、30 項主站測試、TypeScript、LIVE ESLint 全部通過；README 與操作手冊改為合併後由 main 維護，早期規劃文件標示歷史用途。Google 第 16 版及原私人 Sheet 沿用，不透過合併改動授權、場次或通知。合併提交、正式網域部署與後續操作驗證以 GitHub PR 合併紀錄及本次交付為準。下列較早紀錄中的「main 尚未合併」均為當時歷史狀態。
+
 2026-11-06：已從功能分支提交 `eccbcecf79e678810d523cd13ba7048280374354` 建立 Production，Vercel 狀態 READY，正式別名包含 `www.maxupport.space` 與 `maxupport.space`。Google 資料橋接器獨立更新至第 6 版，唯讀查詢不占用寫入鎖。
 
 - 公開入口：<https://www.maxupport.space/live>

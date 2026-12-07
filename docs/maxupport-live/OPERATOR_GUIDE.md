@@ -2,7 +2,7 @@
 
 ## 進入方式
 
-程式保留在獨立分支及 Draft PR；正式入口由功能分支提交部署，既有首頁、服務及部落格程式不改動。
+LIVE 經 PR #1 整合後以 main 為正式維護來源；更新網站時部署含 LIVE 的 main 提交。原功能分支保留開發紀錄，既有首頁、服務及部落格程式未因 LIVE 改動。
 
 - 觀眾頁：<https://www.maxupport.space/live>。
 - 私人後台：<https://www.maxupport.space/live/admin>。
@@ -66,7 +66,7 @@ npm run build
 
 既有網站範圍的 lint 與相依套件問題仍拆開處理，不混入 LIVE 變更。`allowImportingTsExtensions` 僅讓無編譯輸出的 TypeScript 檢查與 Node 原生測試共用模組，不改變網站執行方式。
 
-Production 需設定 `LIVE_RELEASE_ENABLED=true` 才開放 LIVE；Preview 保留存取保護。main 尚未合併本 PR，後續重新部署 main 會覆蓋功能分支的正式版本；Sheet 資料不受影響。
+Production 需設定 `LIVE_RELEASE_ENABLED=true` 才開放 LIVE；Preview 保留存取保護。PR #1 合併後，正常部署 main 即包含 LIVE；若回滾到合併前的舊 main 提交，仍可能讓 LIVE 路由消失。網站部署／回滾不會刪除 Sheet 資料。
 
 ## 互動主題的服務按鈕
 

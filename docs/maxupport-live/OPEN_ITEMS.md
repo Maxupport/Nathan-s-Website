@@ -1,5 +1,7 @@
 # 第二階段設定項目
 
+> 本文件為啟動階段的歷史設定清單；目前功能已上線，請以 README.md、OPERATOR_GUIDE.md 與 RELEASE.md 判斷現況。正式系統使用既有 Google Sheet 與 Apps Script，無須另購資料庫或 Email 服務。
+
 以下不是未回答的產品方向，而是正式開發或上線前要提供／選定的設定值，因此不阻擋第一階段 Draft PR。
 
 ## 已確認的設定
