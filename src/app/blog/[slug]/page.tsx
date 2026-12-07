@@ -114,7 +114,7 @@ export default async function BlogPostPage(props: { params: Promise<{ slug: stri
 
         <div className="mt-24 pt-10 border-t border-white/10 flex flex-col md:flex-row gap-6 items-center justify-between">
           {nextPost && (
-            <Link 
+            <Link
               href={blogHref(nextPost.slug)}
               target={isExternalBlogSlug(nextPost.slug) ? "_blank" : undefined}
               rel={isExternalBlogSlug(nextPost.slug) ? "noopener noreferrer" : undefined}
@@ -125,7 +125,7 @@ export default async function BlogPostPage(props: { params: Promise<{ slug: stri
             </Link>
           )}
           
-          <Link 
+          <Link
             href="/#contact"
             className="w-full md:w-auto text-center px-10 py-5 rounded-2xl bg-gradient-to-r from-orange-500 to-orange-400 text-white font-bold hover:to-orange-500 transition-all shadow-[0_0_30px_rgba(249,115,22,0.3)] hover:shadow-[0_0_40px_rgba(249,115,22,0.5)] md:ml-auto shrink-0 text-lg"
           >
