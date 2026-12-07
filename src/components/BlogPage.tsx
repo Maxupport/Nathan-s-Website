@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from 'react';
-import { ChevronRight, FileText, ArrowRight } from 'lucide-react';
+import { FileText, ArrowRight } from 'lucide-react';
 import type { Post } from '@/lib/notion';
 import Link from 'next/link';
+import { blogHref, isExternalBlogSlug } from '@/lib/blog-links.mjs';
 
 export default function BlogPage({ posts }: { posts: Post[] }) {
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
@@ -15,7 +16,6 @@ export default function BlogPage({ posts }: { posts: Post[] }) {
     ? posts.filter(p => p.tags.includes(selectedTag))
     : posts;
 
-  const stripHtml = (html: string) => html.replace(/<[^>]*>?/gm, '');
 
   return (
     <div className="py-24 px-6 max-w-6xl mx-auto animate-in fade-in duration-700 pb-32">
@@ -53,14 +53,14 @@ export default function BlogPage({ posts }: { posts: Post[] }) {
       ) : (
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8 relative z-10">
           {filteredPosts.map((post, i) => {
-            const isExternal = post.slug.startsWith('http');
-            const href = isExternal ? post.slug : `/blog/${post.slug}`;
+            const isExternal = isExternalBlogSlug(post.slug);
+            const href = blogHref(post.slug);
             const Tag = isExternal ? 'a' : Link;
 
             return (
               <Tag 
                 key={i} 
-                href={href as any}
+                href={href}
                 target={isExternal ? "_blank" : undefined}
                 rel={isExternal ? "noopener noreferrer" : undefined} 
                 className="bg-slate-900/60 rounded-[2rem] border border-white/5 overflow-hidden group hover:border-sky-500/30 transition-all duration-500 shadow-xl hover:-translate-y-2 hover:shadow-[0_10px_40px_rgba(14,165,233,0.15)] flex flex-col"
