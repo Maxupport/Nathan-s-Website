@@ -144,3 +144,26 @@ test("manual override reports duplicate, disabled, wrong slot and recent songs",
   ])
     assert.ok(messages.includes(message));
 });
+test("every draw reserves the last mobile slot for the closer, including consecutive shows and artist themes",()=>{
+ const closer=demoSongs.find(s=>s.title==='晚安台灣');
+ const songs=[...demoSongs,{...demoSongs[12],id:'extra',title:'額外示例歌'},{...closer,id:'duplicate-closer'}];
+ for(const mode of ['oldies','artist'])for(let i=0;i<30;i++){
+  const items=generate(songs,mode,'薛之謙',[closer.id]);
+  assert.equal(items.length,12);assert.equal(items.at(-1).song.id,closer.id);assert.equal(items.at(-1).slot,'機動');
+  assert.equal(items.filter(item=>item.song.title==='晚安台灣').length,1);
+  assert.equal(items.filter(item=>item.slot==='專題').length,5);
+  assert.deepEqual(warnings({...show(items),mode,artist:'薛之謙'},songs,[closer.id]),[]);
+ }
+ const history=[{...show(),status:'performed'}];
+ assert.equal(drawShowDrafts(songs,history,'oldies','')[0].items.at(-1).song.id,closer.id);
+});
+test("missing or disabled closer remains an explicit shortage and manually moving it warns",()=>{
+ const missing=demoSongs.filter(s=>s.title!=='晚安台灣');
+ for(const songs of [missing,demoSongs.map(s=>s.title==='晚安台灣'?{...s,ready:false}:s)]){
+  const items=generate(songs,'oldies','');assert.equal(items.length,11);
+  assert.ok(warnings(show(items),songs).some(w=>w.includes('固定壓軸')));
+ }
+ const items=generate(demoSongs,'oldies','');
+ const moved=[items.at(-1),...items.slice(0,-1)];
+ assert.ok(warnings(show(moved),demoSongs).some(w=>w.includes('最後一首')));
+});

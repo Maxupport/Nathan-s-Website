@@ -420,7 +420,7 @@ export default function LiveAdmin() {
             </div>
             <section className="live-panel live-build-panel" aria-label="一鍵建構歌單">
               <h2>依規則，一鍵建構歌單</h2>
-              <p className="live-form-note">台文 2 · 英文 2 · 中國歌 2 · 專題 5 · 機動 1；至少一首炫技，排除最近三場已演出歌曲。分類不足會列出缺口。</p>
+              <p className="live-form-note">台文 2 · 英文 2 · 中國歌 2 · 專題 5 · 固定壓軸 1（晚安台灣／滅火器）；共 12 首，至少一首炫技。壓軸可連場重複，其餘排除最近三場；不足會列出缺口。</p>
               <div className="live-generation">
                 <label>新歌單的五首專題
                   <select value={drawMode} disabled={drawing} onChange={(event) => setDrawMode(event.target.value as Mode)}>
@@ -531,8 +531,7 @@ export default function LiveAdmin() {
                   </div>
                   </details>
                   <p className="live-form-note">
-                    台文 2 · 英文 2 · 中國歌 2 · 專題 5 · 機動
-                    1；至少一首炫技。可拖曳，也可用上下按鈕排序。
+                    台文 2 · 英文 2 · 中國歌 2 · 專題 5 · 固定壓軸 1（晚安台灣／滅火器）；共 12 首。可拖曳或上下排序，移動壓軸會顯示提醒。
                   </p>
                   <ol className="live-editor-list">
                     {show.items.map((item, index) => (

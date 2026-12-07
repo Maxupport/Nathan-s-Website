@@ -19,6 +19,10 @@ export type Song = {
   serious: boolean;
   opener: boolean;
 };
+export const closingSong = {title: "晚安台灣", artist: "滅火器"} as const;
+export function isClosingSong(song: Pick<Song, "title" | "artist">) {
+  return songKey(song.title, song.artist) === songKey(closingSong.title, closingSong.artist);
+}
 export type Mode = "oldies" | "artist";
 export type Slot = "台文" | "英文" | "中國歌" | "專題" | "機動";
 export type Item = { song: Song; slot: Slot };
@@ -124,6 +128,7 @@ const seed: Array<[string, string, Category]> = [
   ["記得回來", "韋禮安", "華文"],
   ["最近", "李聖傑", "華文"],
   ["雨天", "孫燕姿", "華文"],
+  ["晚安台灣", "滅火器", "台文"],
 ];
 export const demoSongs: Song[] = seed.map(
   ([title, artist, category], index) => ({
@@ -170,14 +175,20 @@ export function generate(
   excluded: string[] = [],
   random = Math.random,
 ): Item[] {
+  const closer = songs.find((song) => song.ready && isClosingSong(song));
+  const closingIndex = slots.length - 1;
   const pool = songs
-    .filter((s) => s.ready && !excluded.includes(s.id))
+    .filter((s) => s.ready && !isClosingSong(s) && !excluded.includes(s.id))
     .map((song) => ({ song, order: random() }))
     .sort((a, b) => a.order - b.order)
     .map((x) => x.song);
   function match(forced?: { index: number; song: Song }) {
     const assigned = new Map<string, number>();
     const result = new Map<number, Song>();
+    if (closer) {
+      assigned.set(closer.id, closingIndex);
+      result.set(closingIndex, closer);
+    }
     if (forced) {
       assigned.set(forced.song.id, forced.index);
       result.set(forced.index, forced.song);
@@ -201,7 +212,7 @@ export function generate(
       return false;
     }
     slots.forEach((_, index) => {
-      if (index !== forced?.index) visit(index, new Set());
+      if (index !== closingIndex && index !== forced?.index) visit(index, new Set());
     });
     return slots.flatMap((slot, index) =>
       result.has(index) ? [{ song: result.get(index)!, slot }] : [],
@@ -210,7 +221,7 @@ export function generate(
   let best = match();
   for (const song of pool.filter((s) => s.showcase)) {
     for (let index = 0; index < slots.length; index++) {
-      if (!fits(song, slots[index], mode, artist)) continue;
+      if (index === closingIndex || !fits(song, slots[index], mode, artist)) continue;
       const attempt = match({ index, song });
       if (attempt.length === slots.length) return attempt;
       if (
@@ -231,6 +242,9 @@ export function warnings(
   const output: string[] = [];
   if (show.items.length !== 12)
     output.push(`總數應為 12 首，目前 ${show.items.length} 首。`);
+  const last = show.items.at(-1);
+  if (!last || !isClosingSong(last.song) || last.slot !== "機動")
+    output.push("最後一首須為固定壓軸「晚安台灣／滅火器」（機動名額）。");
   for (const slot of [...new Set(slots)]) {
     const expected = slots.filter((s) => s === slot).length;
     const actual = show.items.filter((item) => item.slot === slot).length;
@@ -250,7 +264,7 @@ export function warnings(
     if (!current?.ready) output.push(`「${item.song.title}」目前不可上場。`);
     if (!fits(current ?? item.song, item.slot, show.mode, show.artist))
       output.push(`「${item.song.title}」不符合${item.slot}配置。`);
-    if (excluded.includes(item.song.id))
+    if (excluded.includes(item.song.id) && !isClosingSong(item.song))
       output.push(`「${item.song.title}」在最近三場已演出。`);
   }
   return output;
