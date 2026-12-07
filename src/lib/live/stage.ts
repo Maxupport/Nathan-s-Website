@@ -33,3 +33,9 @@ export function validateStageWrite(v: unknown): Record<string,unknown> {
   }
   throw new Error();
 }
+
+// Viewing a song is local UI state, independent of polling and cloud save availability.
+export function stageViewedSong(data:StageData|null,view:{showId:string;id:string}|null){
+  if(!data)return undefined;
+  return (view?.showId===data.show.id?data.show.songs.find(s=>s.id===view.id):undefined)||data.show.songs.find(s=>s.id===data.state.songId)||data.show.songs[0];
+}
