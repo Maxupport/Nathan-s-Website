@@ -433,14 +433,16 @@ test("stage message processing supports undo, idempotent retry and rejects stale
  assert.equal(h.tables["互動原始紀錄"][1][5],"private@example.com");
  assert.equal(h.tables["LIVE 通知佇列"],undefined);
 });
-test("stage backing saves only song master J, preserves versions and snapshots, and is reused by another show",()=>{
+test("stage backing saves song master I/J, preserves versions and snapshots, and is reused by another show",()=>{
  const h=harness(),show=seedStage(h),read=h.stage({operation:"stageRead",showId:show.id});
+ h.tables['歌曲主資料'][1][8]='否';
  const before=h.tables['歌曲主資料'][1].slice(),snapshot=h.tables['LIVE 演出資料'][1][1];
  const body={operation:'stageSave',action:'backing',showId:show.id,revision:read.revision,songId:'S001',url:'https://example.com/new-kala',backingRevision:read.show.songs[0].backingRevision};
  const result=h.stage(body);assert.equal(result.ok,true);
  assert.equal(h.tables['歌曲主資料'][1][9],'https://example.com/new-kala\n'+before[9]);
- before.forEach((v,i)=>{if(i!==9)assert.equal(h.tables['歌曲主資料'][1][i],v);});
+ before.forEach((v,i)=>{if(i!==8&&i!==9)assert.equal(h.tables['歌曲主資料'][1][i],v);});
  assert.equal(h.tables['LIVE 演出資料'][1][1],snapshot);
+ assert.equal(h.tables['歌曲主資料'][1][8],'是');
  assert.equal(result.state.overrides.S001,body.url);
  const other={...show,id:'other-show',sequence:2};h.tables['LIVE 演出資料'].push([other.id,JSON.stringify(other),'now']);
  const second=h.stage({operation:'stageRead',showId:other.id});assert.equal(second.show.songs[0].urls[0],body.url);

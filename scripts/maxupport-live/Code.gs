@@ -930,9 +930,9 @@ function liveStageOperation(request, book) {
     if(request.backingRevision !== liveStageHash(cell) && urls[0] !== request.url)return {ok:false,conflict:true};
     const merged=[request.url].concat(urls.filter(function(u){return u !== request.url;}));
     const value=merged.join("\n");
-    book.getSheetByName("歌曲主資料").getRange(index+2,10).setValue(value);
+    book.getSheetByName("歌曲主資料").getRange(index+2,9,1,2).setValues([["是",value]]);
     state.overrides[request.songId]=request.url;
-    // Only column J changes. Public show snapshots, other song fields and email queues are untouched.
+    // Update accompaniment presence (I) and URLs (J) together; other song fields, show snapshots and email queues stay untouched.
     let sheet=book.getSheetByName("LIVE 演出工作台");
     if(!sheet){sheet=book.insertSheet("LIVE 演出工作台");sheet.getRange(1,1,1,3).setValues([["場次 ID","工作台 JSON","更新時間"]]);sheet.setFrozenRows(1);}
     const row=[show.id,JSON.stringify(state),new Date().toISOString()];
