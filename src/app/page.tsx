@@ -1,5 +1,5 @@
 import ClientHome from '@/components/ClientHome';
-import { getPublishedPosts } from '@/lib/notion';
+import { getPublishedPosts } from '@/lib/articles/source';
 
 export const revalidate = 60; // SSR with ISR every 60 seconds
 

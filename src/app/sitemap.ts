@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next';
-import { getPublishedPosts, type Post } from '@/lib/notion';
+import { getPublishedPosts, type Post } from '@/lib/articles/source';
 import { blogHref, isExternalBlogSlug } from '@/lib/blog-links.mjs';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

@@ -1,4 +1,4 @@
-import { getSinglePost, getPublishedPosts } from '@/lib/notion';
+import { getSinglePost, getPublishedPosts } from '@/lib/articles/source';
 import { notFound } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
