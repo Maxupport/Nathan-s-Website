@@ -3,6 +3,10 @@ export type StageAction = (typeof stageActions)[number];
 export const stageLabels: Record<StageAction, string> = {new:"待處理", later:"稍後再看", followup:"演出後聯絡", answered:"已致謝／現場已回答"};
 export type StageMessage = {id:string; showId:string; nickname:string; kind:string; topic:string; message:string; title:string; artist:string; createdAt:string; hasContact:boolean; action:StageAction; revision:string};
 export type StageSong = {id:string; title:string; artist:string; urls:string[]; backingRevision:string};
+export function stageSongOrder<T extends {id:string}>(songs:readonly T[],doneIds:readonly string[]):T[]{
+  const done=new Set(doneIds);
+  return [...songs.filter(s=>!done.has(s.id)),...songs.filter(s=>done.has(s.id))];
+}
 export type StageData = {shows:{id:string;sequence:number;status:string}[]; show:{id:string;sequence:number;date:string;location:string;status:string; songs:StageSong[]}; state:{songId:string;doneIds:string[];overrides:Record<string,string>;capturing:boolean}; revision:string; captureShowId:string; messages:StageMessage[]; serverTime:string};
 export function stageUrl(value: unknown): string {
   if(typeof value!=="string" || value.length>2000)return "";
