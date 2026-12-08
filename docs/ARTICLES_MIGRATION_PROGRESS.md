@@ -4,6 +4,10 @@
 
 ## 最新架構決策（2026-12-08，優先於下方歷史紀錄）
 
+- 2026-12-09 01:30：補上 owner 專用封面上傳 API 與後台檔案選擇。限制同源、JPG／PNG／WebP、4MB 與 4000 萬像素，經 sharp 重新編碼／移除 metadata 後存獨立 Blob；成功只更新本地草稿封面欄，明確提示仍須儲存文章。TypeScript 與修改範圍 ESLint 通過；尚未實測 owner 上傳或部署，需列為後續瀏覽器驗證。
+
+- 2026-12-09 00:30 排程：文章系統程式已提交 `007775a` 並推送 `codex/migrate-notion-content`；私人備份、憑證與 outputs 沒有加入。已建立 Draft PR（後續查 GitHub 讀回編號），尚未合併或切換。工作台四個檔案仍為本機未提交差異，但其內容已核對與 origin/main 完全一致；後續整合時保留 main 的已發布版本。
+
 - 2026-12-09 本次實際驗證：以獨立 runtime 與 ARTICLES_SOURCE=postgres 執行正式建置成功，產生全部 10 個既有文章路徑、首頁及 sitemap；TypeScript 與修改範圍 ESLint 通過。這是新來源的本機正式建置證據，尚非正式部署或瀏覽器 owner 完整流程。下一步優先做可部署 PR、預覽／登入正常讀寫驗證，再切正式來源。後台目前只有封面 URL 欄，檔案上傳 UI 尚待補齊。
 
 - 2026-12-09 主動接續：`upload-article-covers.mjs` 已真實上傳並完成 **10/10 封面遠端 SHA256 校驗與獨立資料庫 URL 讀回**，記錄於私人 uploaded-covers.json。原始文章仍保留；上傳只更新 version=1 的來源文章封面，避免覆寫後續編輯。新增 source.ts 控制切換層，首頁／文章／sitemap 已改用此介面；只有 ARTICLES_SOURCE=postgres 才讀新資料庫，錯誤不靜默 fallback Notion。尚未設定正式切換旗標或部署。

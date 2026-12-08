@@ -1,6 +1,15 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {stageQueue,stageUrl,validateStageWrite,stageViewedSong} from "./stage.ts";
+import {stageQueue,stageUrl,validateStageWrite,stageViewedSong,stageSongOrder} from "./stage.ts";
+test('completed songs move last without changing source order or current selection',()=>{
+ const songs=[{id:'a'},{id:'b'},{id:'c'},{id:'d'}];
+ assert.deepEqual(stageSongOrder(songs,['c','a']).map(s=>s.id),['b','d','a','c']);
+ assert.deepEqual(stageSongOrder(songs,['c']).map(s=>s.id),['a','b','d','c']);
+ assert.deepEqual(songs.map(s=>s.id),['a','b','c','d']);
+ const data={show:{id:'show',songs},state:{songId:'b',doneIds:['b']}};
+ assert.equal(stageViewedSong(data,{showId:'show',id:'b'}).id,'b');
+ assert.deepEqual(stageSongOrder([],['unknown']),[]);
+});
 test("stage URLs allow safe HTTPS only and commands strip unknown/private fields",()=>{
  for(const value of ['javascript:bad','http://example.com','https://user:password@example.com']) assert.equal(stageUrl(value),'');
  const body={action:'message',showId:'show',revision:'a'.repeat(64),id:'id',status:'later',operationId:'00000000-0000-4000-8000-000000000001',email:'do-not-forward'};

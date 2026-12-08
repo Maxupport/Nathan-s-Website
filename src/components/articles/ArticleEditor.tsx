@@ -50,12 +50,25 @@ export default function ArticleEditor() {
     } catch (error) { setMessage(error instanceof Error ? error.message : '儲存未完成，內文仍保留'); }
     finally { setBusy(false); }
   }
+  async function uploadCover(file: File) {
+    if (!draft || busy) return;
+    if (file.size > 4 * 1024 * 1024) { setMessage('圖片上限為 4MB'); return; }
+    setBusy(true); setMessage('正在上傳封面…');
+    try {
+      const response = await fetch('/api/articles/cover', { method: 'POST', headers: { 'Content-Type': file.type }, body: file });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || '上傳未完成');
+      setDraft({ ...draft, cover_url: result.url }); setMessage('封面已上傳，請再按儲存文章。圖片網址可公開讀取。');
+    } catch (error) { setMessage(error instanceof Error ? error.message : '上傳未完成'); }
+    finally { setBusy(false); }
+  }
   return <main style={{ maxWidth: 1100, margin: '24px auto', padding: 20 }}>
     <h1>文章編輯後台</h1><p>文章保存在雲端；儲存後請確認成功提示。{dirty ? '目前有尚未儲存的修改。' : ''}</p>
     <p role="status">{message}</p>
     <button type="button" disabled={busy} onClick={createDraft}>新增文章草稿</button>
     <label>選擇文章<select style={{ width: '100%', padding: 12 }} disabled={busy} value={draft?.id || ''} onChange={event => { const article = articles.find(item => item.id === event.target.value); if (article) choose(article); }}><option value="" disabled>請選擇</option>{articles.map(article => <option key={article.id} value={article.id}>{article.title}（{article.status === 'published' ? '已發布' : '未公開'}）</option>)}</select></label>
     {draft && <fieldset disabled={busy} style={{ marginTop: 20, display: 'grid', gap: 14 }}>
+      <label>上傳封面（JPG／PNG／WebP，4MB 以下；圖片網址可公開讀取）<input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => { const file = event.target.files?.[0]; if (file) void uploadCover(file); event.target.value = ''; }} /></label>
       {(['title', 'slug', 'excerpt', 'cover_url'] as const).map(key => <label key={key}>{({ title: '標題', slug: '文章網址代稱（修改會影響舊連結）', excerpt: '摘要', cover_url: '封面圖片 HTTPS 網址' })[key]}<input style={{ width: '100%', padding: 10 }} value={draft[key]} onChange={event => setDraft({ ...draft, [key]: event.target.value })} /></label>)}
       <label>標籤（以逗號分隔）<input style={{ width: '100%', padding: 10 }} value={draft.tags.join(',')} onChange={event => setDraft({ ...draft, tags: event.target.value.split(',') })} /></label>
       <label>狀態<select disabled={draft.version === 0} value={draft.status} onChange={event => setDraft({ ...draft, status: event.target.value as ArticleInput['status'] })}><option value="draft">草稿，不公開</option><option value="published">發布</option><option value="archived">封存，不公開</option></select></label>
