@@ -36,6 +36,9 @@ yarn-error.log*
 # vercel
 .vercel
 
+# Private migration backups and credentials
+.local-archive/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
