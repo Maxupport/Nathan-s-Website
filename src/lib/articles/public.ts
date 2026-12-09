@@ -2,7 +2,7 @@ import 'server-only';
 import { listArticles } from './store';
 import { findBlogPost } from '../blog-links.mjs';
 
-// Not wired into public routes until storage and production verification pass.
+// Public routes and sitemap read published articles from the independent database.
 export async function getPublishedArticles() {
   return (await listArticles()).map(article => ({
     id: article.id, slug: article.slug, title: article.title,

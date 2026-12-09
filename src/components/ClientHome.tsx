@@ -8,7 +8,7 @@ import BlogPage from '@/components/BlogPage';
 import ReviewsPage from '@/components/ReviewsPage';
 import ContactPage from '@/components/ContactPage';
 import SiteFooter from '@/components/SiteFooter';
-import type { Post } from '@/lib/notion';
+import type { Post } from '@/lib/articles/types';
 
 export default function ClientHome({ posts }: { posts: Post[] }) {
   const [activeTab, setActiveTabState] = useState('brand');

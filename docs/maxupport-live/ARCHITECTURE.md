@@ -2,7 +2,7 @@
 
 ## 現有網站邊界
 
-根目錄使用 Next.js 16.2.1、React 19.2.4、TypeScript 與 Tailwind CSS 4，沿用既有 Vercel 專案。LIVE 的頁面、元件、API 與 CSS 均獨立；既有首頁、服務、部落格、Notion 流程及選單程式不改動。重複子目錄 `la-cozzi-website/` 不參與實作。
+根目錄使用 Next.js 16.2.1、React 19.2.4、TypeScript 與 Tailwind CSS 4，沿用既有 Vercel 專案。LIVE 的頁面、元件、API 與 CSS 均獨立；既有首頁、服務、部落格及選單程式不改動。文章目前使用獨立 Neon 資料庫及 Blob 圖片儲存，私人後台位於 `/studio/articles`。重複子目錄 `la-cozzi-website/` 不參與實作。
 
 工作留在 `feature/maxupport-live` 與 Draft PR，不推送或合併 main。正式部署可由指定功能分支提交建立；`LIVE_RELEASE_ENABLED=true` 是 Production 的明確開關，未設定時 LIVE 不開放。後續 main 部署仍會使用 main 的程式，合併前需留意覆蓋；Sheet 資料不隨網站版本刪除。
 
