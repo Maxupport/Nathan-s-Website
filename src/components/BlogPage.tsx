@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { FileText, ArrowRight } from 'lucide-react';
-import type { Post } from '@/lib/notion';
+import type { Post } from '@/lib/articles/types';
 import Link from 'next/link';
 import { blogHref, isExternalBlogSlug } from '@/lib/blog-links.mjs';
 
@@ -48,7 +48,6 @@ export default function BlogPage({ posts }: { posts: Post[] }) {
       {posts.length === 0 ? (
         <div className="text-center py-20 text-slate-500 relative z-10">
           目前還沒有上架任何深度文章。<br />
-          <span className="text-xs mt-2 block">（系統提示：請在 Notion 將文章狀態改為 Published）</span>
         </div>
       ) : (
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8 relative z-10">

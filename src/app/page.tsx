@@ -4,6 +4,6 @@ import { getPublishedPosts } from '@/lib/articles/source';
 export const revalidate = 60; // SSR with ISR every 60 seconds
 
 export default async function Home() {
-  const posts = await getPublishedPosts(true);
+  const posts = await getPublishedPosts();
   return <ClientHome posts={posts} />;
 }

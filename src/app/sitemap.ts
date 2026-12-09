@@ -8,7 +8,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Fetch dynamic blog posts for sitemap
   let posts: Post[] = [];
   try {
-    posts = await getPublishedPosts(true);
+    posts = await getPublishedPosts();
   } catch (error) {
     console.error("Failed to fetch posts for sitemap", error);
   }

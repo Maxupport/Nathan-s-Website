@@ -1,7 +1,6 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["@notionhq/client", "notion-to-md"],
   async headers() {
     return [{ source: '/life-check/report', headers: [
       { key: 'Cache-Control', value: 'private, no-store' },
