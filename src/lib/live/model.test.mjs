@@ -19,10 +19,9 @@ test("oldies topic uses independent era, never the main category or unmarked son
   assert.equal(generate(songs.map((s) => ({...s, era: ""})), "oldies", "").filter((i) => i.slot === "專題").length, 0);
 });
 
-test("one click creates two initial saved-ready drafts then one without changing prior shows", () => {
+test("each click creates exactly one saved-ready draft without changing prior shows", () => {
   const first = drawShowDrafts(demoSongs, [], "oldies", "");
-  assert.equal(first.length, 2);
-  assert.notEqual(first[0].id, first[1].id);
+  assert.equal(first.length, 1);
   for (const draft of first) {
     assert.equal(draft.status, "draft");
     assert.equal(draft.items.length, 12);
@@ -31,7 +30,7 @@ test("one click creates two initial saved-ready drafts then one without changing
   const before = JSON.stringify(first);
   const next = drawShowDrafts(demoSongs, first, "artist", "薛之謙");
   assert.equal(next.length, 1);
-  assert.equal(next[0].sequence, 3);
+  assert.equal(next[0].sequence, 2);
   assert.equal(JSON.stringify(first), before);
   assert.throws(() => drawShowDrafts(demoSongs, first, "artist", " "));
   next[0].items[0].song.title = "edited";
@@ -119,14 +118,10 @@ test("recent history only counts the last three completed shows", () => {
     "demo-2",
   ]);
 });
-test("initial batch has two editable and distinct drafts", () => {
+test("initial demo has exactly one editable draft", () => {
   const shows = initialShows();
-  assert.equal(shows.length, 2);
-  assert.ok(shows.every((s) => s.status === "draft"));
-  assert.notDeepEqual(
-    shows[0].items.map((i) => i.song.id),
-    shows[1].items.map((i) => i.song.id),
-  );
+  assert.equal(shows.length, 1);
+  assert.equal(shows[0].status, "draft");
 });
 test("manual override reports duplicate, disabled, wrong slot and recent songs", () => {
   const song = { ...demoSongs[0], ready: false, showcase: false };
