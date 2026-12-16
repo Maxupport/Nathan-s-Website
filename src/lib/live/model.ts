@@ -279,7 +279,7 @@ export function previousIds(shows: Show[]): string[] {
 }
 
 export function initialShows(): Show[] {
-  return [1, 2].map((sequence) => ({
+  return [1].map((sequence) => ({
     id: `show-${sequence}`,
     sequence,
     date: "",
@@ -311,7 +311,7 @@ export function drawShowDrafts(
     throw new Error("請先填寫專題歌手。");
   const sequence = Math.max(0, ...shows.map((show) => show.sequence));
   const excluded = previousIds(shows);
-  return Array.from({ length: shows.length ? 1 : 2 }, (_, index) => ({
+  return Array.from({ length: 1 }, (_, index) => ({
     id: crypto.randomUUID(),
     sequence: sequence + index + 1,
     date: "",

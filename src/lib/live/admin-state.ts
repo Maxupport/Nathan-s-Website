@@ -6,6 +6,7 @@ export type AdminState = {
   shows: Show[];
   submissions: Submission[];
   revision: string;
+  closedShowIds?: string[];
 };
 type SubmissionChange =
   | { id: string; action: "status"; status: Submission["status"] }
@@ -184,6 +185,7 @@ export function decodeAdmin(value: unknown): AdminState {
     throw new Error("無法讀取管理資料。");
   return {
     revision: string(result.revision, 64),
+    closedShowIds: Array.isArray(result.closedShowIds) ? result.closedShowIds.filter((id): id is string => typeof id === "string") : [],
     songs: result.songs
       .filter((r) => Array.isArray(r) && r[0] && r[1])
       .map((r) =>

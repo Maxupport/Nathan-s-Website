@@ -97,6 +97,7 @@ function harness(enabled = false) {
       }),
     },
     Utilities: {
+      base64Decode: value => [...Buffer.from(value,"base64")],
       DigestAlgorithm: { SHA_256: "sha256" },
       Charset: { UTF_8: "utf8" },
       computeDigest: (_, text) => [
@@ -115,6 +116,9 @@ function harness(enabled = false) {
     tagStage: (row) => context.liveStageTag(book, book.getSheetByName("互動原始紀錄"), row),
     service: (request) => JSON.parse(JSON.stringify(context.liveServiceOperation(request, book))),
     tables,
+    action: request => JSON.parse(JSON.stringify(context.liveShowAction(request,book))),
+    closeout: request => JSON.parse(JSON.stringify(context.liveCloseoutOperation(request,book))),
+    driveMock: fn => {context.liveDriveRequest=fn;context.livePhotoFolder=()=>"private-photo-folder";},
     subscribe: (email, id) => context.liveSubscribe(book, email, id),
     unsubscribe: (id, token) => context.liveUnsubscribe({id, token}, book),
     token: (id) => context.liveUnsubscribeToken(id),
@@ -179,6 +183,8 @@ test("unperformed drafts can be deleted but completed records and their images a
   const withoutImage = {...archived}; delete withoutImage.recordImage;
   assert.equal(save([withoutImage]).ok,true);
   assert.equal(h.call({operation:"adminRead"}).shows[0].recordImage, archived.recordImage);
+  const closure=h.closeout({operation:"closeoutRead",showId:show.id});
+  assert.equal(h.closeout({operation:"closeoutSave",showId:show.id,revision:closure.revision,operationId:"00000000-0000-4000-8000-000000000001",record:{attendance:null,revenue:null,reflection:""},finalize:true}).ok,true);
   assert.equal(save([archived,{...show,id:"draft",status:"draft"}]).ok,true);
   assert.equal(save([archived]).ok,true);
 });
@@ -219,7 +225,8 @@ test("publishing queues one complete announcement per subscriber, never enrolls 
   h.tables["互動原始紀錄"][1][2] = "點歌";
   h.tables["互動原始紀錄"][1][7] = "歌";
   h.tables["互動原始紀錄"][1][8] = "歌手";
-  h.call({operation: "adminSave", revision: h.call({operation: "adminRead"}).revision, changes: {songs: [], shows: [show], submissions: []}});
+  h.call({operation: "adminSave", revision: h.call({operation: "adminRead"}).revision, changes: {songs: [], shows: [{...show,status:"draft"}], submissions: []}});
+  assert.equal(h.action({showId:show.id,action:"publish"}).ok,true);
   assert.equal(h.tables["LIVE 通知佇列"].length, 2);
   const mail = h.notification({operation: "notificationClaim"}).mail;
   assert.equal(mail.to, "private@example.com");
@@ -284,8 +291,9 @@ test("published matching request queues audience notification and includes compl
   h.call({
     operation: "adminSave",
     revision: first.revision,
-    changes: { songs: [], shows: [show], submissions: [] },
+    changes: { songs: [], shows: [{...show,status:"draft"}], submissions: [] },
   });
+  assert.equal(h.action({showId:show.id,action:"publish"}).ok,true);
   const claim = h.notification({ operation: "notificationClaim" });
   assert.equal(claim.mail.to, "private@example.com");
   assert.ok(claim.mail.body.includes("測試街角"));
@@ -392,7 +400,9 @@ function seedStage(h) {
   return show;
 }
 test("stage read is private/minimal, captures only new messages and protects other shows",()=>{
- const h=harness(),show=seedStage(h),read=h.stage({operation:"stageRead",showId:show.id});
+ const h=harness(),show={...seedStage(h),status:"current"};
+ h.tables["LIVE 演出資料"][1][1]=JSON.stringify(show);
+ const read=h.stage({operation:"stageRead",showId:show.id});
  assert.equal(read.show.songs[0].urls.length,1);
  assert.equal(read.messages[0].showId,"");
  assert.equal(JSON.stringify(read).includes("private@example.com"),false);
@@ -455,4 +465,90 @@ test("stage backing saves song master I/J, preserves versions and snapshots, and
  assert.equal(h.stage({...body,revision:again.revision,url:'javascript:bad'}).ok,false);
  const performed={...show,status:'performed'};h.tables['LIVE 演出資料'][1][1]=JSON.stringify(performed);
  assert.equal(h.stage({...body,revision:again.revision}).ok,false);
+});
+
+
+test("one-action lifecycle publishes once, starts capture, freezes finish and closes with optional data",()=>{
+ const h=harness(true), show=seedStage(h);
+ const call=action=>h.action({showId:show.id,action});
+ assert.equal(call("start").ok,false);
+ h.subscribe("test@example.com","system-test");
+ assert.equal(call("publish").status,"next");
+ const count=h.tables["LIVE 通知佇列"].length;
+ assert.equal(call("publish").ok,true);
+ assert.equal(h.tables["LIVE 通知佇列"].length,count);
+ assert.equal(call("start").capturing,true);
+ assert.equal(call("publish").ok,false);
+ h.tables["互動原始紀錄"].push(["during","2026-12-07T08:00:00Z","鼓勵"]);
+ h.tagStage(3);assert.equal(h.tables["互動原始紀錄"][2][15],show.id);
+ assert.equal(call("finish").status,"performed");
+ assert.equal(h.stage({operation:"stageRead",showId:show.id}).state.capturing,false);
+ const frozen=h.tables["LIVE 演出資料"][1][1];
+ assert.ok(JSON.parse(frozen).recordImage);
+ assert.equal(call("finish").ok,true);
+ assert.equal(h.tables["LIVE 演出資料"][1][1],frozen);
+ h.tables["互動原始紀錄"].push(["after","2026-12-07T08:00:00Z","鼓勵"]);
+ h.tagStage(4);assert.equal(h.tables["互動原始紀錄"][3][15],undefined);
+ const next={...show,id:"new",sequence:2};h.tables["LIVE 演出資料"].push([next.id,JSON.stringify(next)]);
+ assert.equal(h.action({showId:next.id,action:"publish"}).blockingShowId,show.id);
+ const draft=h.closeout({operation:"closeoutRead",showId:show.id});
+ const command={operation:"closeoutSave",showId:show.id,revision:draft.revision,record:{attendance:null,revenue:null,reflection:""},finalize:true,operationId:"00000000-0000-4000-8000-000000000001"};
+ const closed=h.closeout(command);assert.equal(closed.record.status,"已結案");
+ assert.equal(closed.record.attendance,null);assert.equal(closed.record.revenue,null);
+ assert.equal(h.closeout(command).revision,closed.revision);
+ const supplemented=h.closeout({...command,revision:closed.revision,operationId:"00000000-0000-4000-8000-000000000002",finalize:false,record:{attendance:0,revenue:0,reflection:"後補心得"}});
+ assert.equal(supplemented.ok,true);assert.equal(supplemented.record.status,"已結案");assert.equal(supplemented.record.closedAt,closed.record.closedAt);
+ assert.equal(h.tables["LIVE 演出資料"][1][1],frozen);
+ assert.equal(h.action({showId:next.id,action:"publish"}).ok,true);
+ assert.equal(h.closeout({...command,operationId:"00000000-0000-4000-8000-000000000003"}).conflict,true);
+ const publicData=h.call({operation:"publicRead"});assert.ok(!JSON.stringify(publicData).includes("後補心得"));assert.equal(publicData.closedShowIds,undefined);
+});
+test("stale deleted capture rows do not steal current messages; retry repairs incomplete start",()=>{
+ const h=harness(),show=seedStage(h);
+ h.tables["LIVE 演出工作台"]=[["場次 ID","工作台 JSON","更新時間"],["deleted",JSON.stringify({capturing:true})]];
+ assert.equal(h.action({showId:show.id,action:"publish"}).ok,true);
+ assert.equal(h.action({showId:show.id,action:"start"}).ok,true);
+ assert.equal(JSON.parse(h.tables["LIVE 演出工作台"][1][1]).capturing,false);
+ // Even a manually reintroduced orphan cannot steal this show's message.
+ h.tables["LIVE 演出工作台"][1][1]=JSON.stringify({capturing:true});
+ h.tagStage(2);assert.equal(h.tables["互動原始紀錄"][1][15],show.id);
+ h.tables["LIVE 演出工作台"][2][1]=JSON.stringify({capturing:false});
+ assert.equal(h.action({showId:show.id,action:"start"}).ok,true);
+ assert.equal(h.stage({operation:"stageRead",showId:show.id}).state.capturing,true);
+});
+test("publish identifies missing metadata and blocking upcoming show without quota checks",()=>{
+ const h=harness(),show=seedStage(h);
+ h.tables["LIVE 演出資料"][1][1]=JSON.stringify({...show,date:""});
+ assert.equal(h.action({showId:show.id,action:"publish"}).code,"MISSING_DATE");
+ h.tables["LIVE 演出資料"][1][1]=JSON.stringify({...show,location:""});
+ assert.equal(h.action({showId:show.id,action:"publish"}).code,"MISSING_LOCATION");
+ h.tables["LIVE 演出資料"][1][1]=JSON.stringify(show);
+ h.tables["LIVE 演出資料"].push(["other",JSON.stringify({...show,id:"other",sequence:2,status:"next"})]);
+ assert.equal(h.action({showId:show.id,action:"publish"}).blockingShowId,"other");
+ assert.equal(h.action({showId:"other",action:"unpublish"}).ok,true);
+ assert.equal(h.action({showId:show.id,action:"publish"}).ok,true);
+});
+
+test("photos share one private folder, named by show, retry without duplication even after closeout",()=>{
+ const h=harness(),show={...seedStage(h),status:"performed"};h.tables["LIVE 演出資料"][1][1]=JSON.stringify(show);
+ const frozen=h.tables["LIVE 演出資料"][1][1];
+ let revision=h.closeout({operation:"closeoutRead",showId:show.id}).revision;
+ const saved=h.closeout({operation:"closeoutSave",showId:show.id,revision,operationId:"00000000-0000-4000-8000-000000000001",finalize:true,record:{attendance:null,revenue:null,reflection:""}});revision=saved.revision;
+ const calls=[];h.driveMock((path,method,data)=>{calls.push({path,method,data});if(method==="get")return {files:[]};if(method==="post")return {id:"photo-file",name:data.name};return {id:"photo-file",size:4};});
+ const command={operation:"closeoutPhoto",showId:show.id,photoId:"00000000-0000-4000-8000-000000000009",revision,base64:"YWJjZA=="};
+ const photo=h.closeout(command);assert.equal(photo.ok,true);assert.equal(photo.record.status,"已結案");assert.equal(photo.record.photos.length,1);
+ assert.equal(photo.record.photos[0].name,"20261207-1530_第001場_Test_照片01.jpg");
+ assert.equal(calls.find(c=>c.method==="post").data.parents[0],"private-photo-folder");
+ assert.ok(calls.every(c=>!c.path.includes("permissions")));
+ assert.equal(h.closeout(command).revision,photo.revision);assert.equal(calls.length,3);
+ assert.equal(h.tables["LIVE 演出資料"][1][1],frozen);
+ h.driveMock(()=>{throw new Error("authorization unavailable");});
+ const failed=h.closeout({...command,revision:photo.revision,photoId:"00000000-0000-4000-8000-000000000010"});assert.equal(failed.code,"PHOTO_ARCHIVE_FAILED");assert.equal(h.closeout({operation:"closeoutRead",showId:show.id}).record.photos.length,1);
+});
+
+test("new show writes reject two-at-once and active cycles, leaving existing drafts intact",()=>{
+ const h=harness();const shows=[1,2].map(n=>({id:"new-"+n,sequence:n,status:"draft",items:[]}));
+ const save=items=>h.call({operation:"adminSave",revision:h.call({operation:"adminRead"}).revision,changes:{songs:[],submissions:[],shows:items}});
+ assert.equal(save(shows).ok,false);assert.equal(save([shows[0]]).ok,true);
+ assert.equal(save(shows).ok,false);assert.equal(h.call({operation:"adminRead"}).shows.length,1);
 });

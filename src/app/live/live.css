@@ -2379,3 +2379,29 @@
 @media (prefers-reduced-motion: reduce) { .live-performance-message { transition: none; } }
 
 .live-performance a.live-performance-back { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 14px; border: 1px solid var(--green); border-radius: 8px; background: #fffdf7; color: var(--green); font-weight: 700; text-decoration: none; white-space: nowrap; }
+
+/* One-show lifecycle: draft, announcement, performance and closeout. */
+.live-operation-scope { border:0; padding:0; margin:0; min-width:0; }
+.live-show-operations { display:grid; gap:14px; padding:20px; border:1px solid var(--line); border-radius:16px; background:#fffdf7; }
+.live-show-operations p { margin:0; line-height:1.7; }
+.live-show-operations ul { padding-left:1.25em; }
+.live-show-operations .live-notice { display:block; }
+.live-show-operations li { margin:8px 0; }
+.live-show-operations button:not(.live-button), .live-closeout button:not(.live-button) { min-height:44px; padding:8px 12px; text-decoration:underline; }
+.live-closeout { margin-top:18px; padding:20px; border:1px solid var(--line); border-radius:16px; background:#fffdf7; }
+.live-closeout summary { font-size:20px; font-weight:700; padding:6px 0; cursor:pointer; }
+.live-closeout label { display:grid; gap:8px; margin:18px 0; }
+.live-closeout input, .live-closeout textarea { min-width:0; width:100%; padding:12px; border:1px solid var(--line); border-radius:8px; background:#fffdf7; font-size:16px; }
+.live-closeout a { overflow-wrap:anywhere; text-decoration:underline; }
+.live-closeout li { margin:10px 0; }
+.live-closeout .live-button { margin:8px 0; }
+@media(max-width:650px) { .live-show-operations,.live-closeout { padding:16px; } }
+
+.live-flow-steps { display:flex; flex-wrap:wrap; gap:8px; padding:0; list-style:none; }
+.live-flow-steps li { padding:6px 10px; border:1px solid var(--line); border-radius:6px; }
+.live-flow-steps li[aria-current="step"] { background:#dfebd8; font-weight:700; }
+
+.live-editor-side > .live-panel { width:100%; }
+.live-editor-side .live-form label { font-size:15px; }
+.live-editor-side .live-form input,.live-editor-side .live-form textarea { font-size:16px; }
+@media (min-width:601px) and (max-width:1100px) { .live-editor-side { display:flex; } }

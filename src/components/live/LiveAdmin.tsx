@@ -17,7 +17,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
-import { useState, useEffect, useEffectEvent, type FormEvent } from "react";
+import { useState, useEffect, useEffectEvent, useCallback, type FormEvent } from "react";
 import {
   categories,
   generate,
@@ -31,6 +31,8 @@ import {
   type Slot,
   type Song,
 } from "@/lib/live/model";
+import ShowOperations from "./ShowOperations";
+import CloseoutPanel from "./CloseoutPanel";
 import ServiceLinkAdmin from "./ServiceLinkAdmin";
 import { useLive } from "./LiveProvider";
 
@@ -44,6 +46,7 @@ const tabs: Array<{ key: Tab; label: string; icon: typeof Inbox }> = [
 export default function LiveAdmin() {
   const {
     songs,
+    closedShowIds,
     setSongs,
     shows,
     setShows,
@@ -58,7 +61,7 @@ export default function LiveAdmin() {
     saveAdmin,
   } = useLive();
   const poll = useEffectEvent(() => {
-    if (document.visibilityState === "visible") void refreshAdmin();
+    if (document.visibilityState === "visible" && !operationBusy) void refreshAdmin();
   });
   useEffect(() => {
     if (!managed) return;
@@ -72,6 +75,7 @@ export default function LiveAdmin() {
   }, [managed]);
   const [tab, setTab] = useState<Tab>("shows");
   const [selected, setSelected] = useState("show-1");
+  useEffect(()=>{const id=new URLSearchParams(window.location.search).get("show");if(id)setSelected(id);},[]);
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("全部");
@@ -79,12 +83,18 @@ export default function LiveAdmin() {
   const [adding, setAdding] = useState(false);
   const [replacement, setReplacement] = useState("");
   const [slot, setSlot] = useState<Slot>("機動");
-  const [confirmComplete, setConfirmComplete] = useState(false);
+  const [closeoutDirty, setCloseoutDirty] = useState(false);
+  const [operationBusy, setOperationBusy] = useState(false);
+  const [demoClosed, setDemoClosed] = useState<string[]>([]);
+  const changeCloseoutDirty=useCallback((value:boolean)=>setCloseoutDirty(value),[]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [drawMode, setDrawMode] = useState<Mode>("oldies");
   const [drawArtist, setDrawArtist] = useState("");
   const [drawing, setDrawing] = useState(false);
   const show = shows.find((s) => s.id === selected) ?? shows[0];
+  const pendingShow = shows.find(s=>s.status==="current") ?? shows.find(s=>s.status==="next") ?? shows.find(s=>s.status==="draft");
+  const lastPerformed = [...shows].filter(s=>s.status==="performed").sort((a,b)=>b.sequence-a.sequence)[0];
+  const unclosedShow = lastPerformed && !(managed ? closedShowIds : demoClosed).includes(lastPerformed.id) ? lastPerformed : undefined;
   const excluded = previousIds(shows);
   const editable = show?.status === "draft";
   const matches = songs.filter(
@@ -105,47 +115,10 @@ export default function LiveAdmin() {
     items.splice(to, 0, item);
     updateShow({ items });
   }
-  function publish() {
-    if (!show) return;
-    if (!show.date || !show.location.trim()) {
-      setNotice("發布前請填寫演出日期、時間與地點。");
-      return;
-    }
-    if (shows.some((s) => s.status === "next" && s.id !== show.id)) {
-      setNotice("已有一場下一場預告，請先完成場次切換。");
-      return;
-    }
-    const items = show.items.map((item) => ({
-      ...item,
-      song: { ...(songs.find((s) => s.id === item.song.id) ?? item.song) },
-    }));
-    updateShow({ status: "next", items, overrideWarnings: [] });
-    setSubmissions((old) =>
-      old.map((s) =>
-        s.kind === "點歌" &&
-        items.some(
-          (i) =>
-            songKey(i.song.title, i.song.artist) === songKey(s.title, s.artist),
-        )
-          ? {
-              ...s,
-              notification: s.email
-                ? "Email 待串接"
-                : s.instagram
-                  ? "IG 待手動通知"
-                  : "無聯絡方式",
-            }
-          : s,
-      ),
-    );
-    setNotice(
-      managed
-        ? "預告已準備好，請按「儲存修改」後公開。通知尚未寄送。"
-        : "Demo 預告已發布，可以切到觀眾頁查看。通知僅建立示例狀態，未實際寄送。",
-    );
-  }
   async function newShow() {
-    if (drawing || saving || (managed && dirty)) return;
+    if (drawing || saving || operationBusy || closeoutDirty || (managed && dirty)) return;
+    if (pendingShow) {setSelected(pendingShow.id);setNotice(`請先完成第 ${pendingShow.sequence} 場；現有草稿可以重新抽歌，不需再新增。`);return;}
+    if (unclosedShow) {setSelected(unclosedShow.id);setNotice("上一場尚未完成結案。資料可留白，完成結案後即可安排下一場。");return;}
     setDrawing(true);
     try {
       const drafts = drawShowDrafts(songs, shows, drawMode, drawArtist);
@@ -280,6 +253,8 @@ export default function LiveAdmin() {
               key={key}
               className={tab === key ? "active" : ""}
               onClick={() => {
+                if(operationBusy)return;
+                if(closeoutDirty && !window.confirm("放棄未儲存的結案紀錄並離開？"))return;
                 setTab(key);
                 setNotice("");
               }}
@@ -344,14 +319,14 @@ export default function LiveAdmin() {
               </div>
               <button
                 className="live-button"
-                disabled={!loaded || saving || !dirty}
+                disabled={!loaded || saving || operationBusy || !dirty}
                 onClick={() => void saveAdmin()}
               >
                 {saving ? "正在儲存…" : "儲存修改"}
               </button>
               <button
                 className="live-button secondary"
-                disabled={saving}
+                disabled={saving || operationBusy}
                 onClick={() => {
                   if (
                     !dirty ||
@@ -407,11 +382,11 @@ export default function LiveAdmin() {
             <div className="live-workspace-heading">
               <div>
                 <h2>每一場，都值得好好準備。</h2>
-                <p>先一鍵抽歌建立，再編輯調整。首次建立兩份，之後每次一份。</p>
+                <p>一次安排一場：建立草稿、發布預告、開始演出、結束與結案，再安排下一場。</p>
               </div>
             </div>
             <section className="live-panel live-build-panel" aria-label="一鍵建構歌單">
-              <h2>依規則，一鍵建構歌單</h2>
+              <h2>{pendingShow ? `繼續第 ${pendingShow.sequence} 場` : unclosedShow ? "先完成上一場結案" : "安排一場新的演出"}</h2>
               <p className="live-form-note">台文 2 · 英文 2 · 中國歌 2 · 專題 5 · 固定壓軸 1（晚安台灣／滅火器）；共 12 首，至少一首炫技。壓軸可連場重複，其餘排除最近三場；不足會列出缺口。</p>
               <div className="live-generation">
                 <label>新歌單的五首專題
@@ -422,19 +397,21 @@ export default function LiveAdmin() {
                 </label>
                 {drawMode === "artist" && <label>專題歌手<input value={drawArtist} disabled={drawing} placeholder="輸入歌手名稱" onChange={(event) => setDrawArtist(event.target.value)} /></label>}
                 <button className="live-button" disabled={drawing || saving || (managed && dirty) || (drawMode === "artist" && !drawArtist.trim())} onClick={() => void newShow()}>
-                  <Sparkles size={18} />{drawing ? "正在抽歌與儲存…" : "一鍵抽歌並建立歌單"}
+                  <Sparkles size={18} />{drawing ? "正在抽歌與儲存…" : pendingShow ? "繼續處理現有場次" : unclosedShow ? "前往上一場結案" : "一鍵抽歌並安排一場"}
                 </button>
               </div>
               <p className="live-form-note">{managed && dirty ? "請先儲存目前的修改，再建立新歌單。" : managed ? "抽出後自動儲存為私人草稿；你調整並發布後，觀眾才會看見。" : "Demo 僅建立本頁草稿。"}</p>
             </section>
+            {(pendingShow || unclosedShow) && <div className="live-notice"><p>{pendingShow ? `請先處理第 ${pendingShow.sequence} 場，再安排新的一場。` : `第 ${unclosedShow!.sequence} 場待結案；人數、收入、心得與照片都可留白及日後補充。`}</p><button className="live-button secondary" disabled={operationBusy || closeoutDirty} onClick={()=>setSelected((pendingShow ?? unclosedShow)!.id)}>前往處理</button></div>}
             <div className="live-show-tabs" aria-label="選擇場次">
               {shows.map((s) => (
                 <button
                   key={s.id}
                   className={show?.id === s.id ? "active" : ""}
                   onClick={() => {
+                    if(operationBusy)return;
+                    if(closeoutDirty && !window.confirm("結案紀錄有未儲存的文字或照片，確定放棄並切換？"))return;
                     setSelected(s.id);
-                    setConfirmComplete(false);
                     setConfirmDelete(false);
                     setNotice("");
                   }}
@@ -453,7 +430,7 @@ export default function LiveAdmin() {
               ))}
             </div>
             {show && (
-              <div className="live-editor-grid">
+              <fieldset className="live-operation-scope" disabled={operationBusy}><div className="live-editor-grid">
                 <section className="live-panel">
                   <div className="live-panel-heading">
                     <div>
@@ -653,6 +630,7 @@ export default function LiveAdmin() {
                       <label>
                         日期與時間（台北）
                         <input
+                          id="live-show-date"
                           type="datetime-local"
                           disabled={!editable}
                           value={show.date}
@@ -665,6 +643,7 @@ export default function LiveAdmin() {
                       <label>
                         演出地點
                         <input
+                          id="live-show-location"
                           disabled={!editable}
                           value={show.location}
                           maxLength={200}
@@ -690,71 +669,13 @@ export default function LiveAdmin() {
                   <p className="live-form-note">
                     抽歌時依規則配置；發布時以目前歌單為準，可自由調整曲目與順序。
                   </p>
-                  {editable && (
-                    <button
-                      className="live-button live-full"
-                      onClick={publish}
-                    >
-                      發布下一場預告
-                      <ArrowUpRight size={17} />
-                    </button>
-                  )}
-                  {show.status === "next" && (
-                    <button
-                      className="live-button live-full"
-                      onClick={() => {
-                        try {
-                          const updated = transitionShow(
-                            shows,
-                            show.id,
-                            "start",
-                          );
-                          setShows(updated);
-                          setNotice(
-                            managed
-                              ? "已準備開始本場演出；請儲存修改後公開。可繼續發布下一場預告。"
-                              : "已開始本場演出，觀眾頁會優先顯示本場歌單；可繼續發布下一場預告。",
-                          );
-                        } catch (error) {
-                          setNotice((error as Error).message);
-                        }
-                      }}
-                    >
-                      開始本場演出 <Music2 size={16} />
-                    </button>
-                  )}
-                  {show.status === "current" && (
-                    <>
-                      <button
-                        className="live-button live-full"
-                        onClick={() => {
-                          if (!confirmComplete) {
-                            setConfirmComplete(true);
-                            return;
-                          }
-                          setShows(transitionShow(shows, show.id, "finish"));
-                          setConfirmComplete(false);
-                          setNotice(
-                            managed
-                              ? "已準備將此場移入上一場；請儲存修改。"
-                              : "這場已移到上一場歌單。請選擇下一份草稿發布新預告。",
-                          );
-                        }}
-                      >
-                        {confirmComplete
-                          ? "確認這場已完成"
-                          : "演出完成，手動切換"}
-                        <Check size={16} />
-                      </button>
-                      {confirmComplete && (
-                        <p className="live-form-note">
-                          確認後公開頁會將此場顯示為上一場；其他草稿不會自動發布。
-                        </p>
-                      )}
-                    </>
-                  )}
+                  <ShowOperations key={show.id} show={show} shows={shows} managed={managed} saving={saving} dirty={dirty} save={()=>saveAdmin()} refresh={()=>refreshAdmin(true)} onSelect={id=>{if(!closeoutDirty || window.confirm("放棄未儲存的結案紀錄並切換？"))setSelected(id);}} onBusyChange={setOperationBusy} onDemo={action=>{
+                    if(action==="start" || action==="finish")setShows(transitionShow(shows,show.id,action));
+                    else updateShow({status:action==="publish"?"next":"draft"});
+                  }} />
+                  {show.status === "performed" && <CloseoutPanel key={"closeout-"+show.id} show={show} managed={managed} onDirtyChange={changeCloseoutDirty} onClosed={()=>{if(managed)void refreshAdmin(true);else setDemoClosed(old=>[...old,show.id]);}} />}
                 </aside>
-              </div>
+              </div></fieldset>
             )}
           </>
         )}

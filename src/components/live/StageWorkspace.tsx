@@ -8,6 +8,7 @@ export default function StageWorkspace({initialShowId}:{initialShowId:string}){
   const [mobileTab,setMobileTab]=useState("songs"),[urlDraft,setUrlDraft]=useState(""),[newCount,setNewCount]=useState(0),[motion,setMotion]=useState("");
   const [syncError,setSyncError]=useState("");
   const [controlsOpen,setControlsOpen]=useState(false);
+  const [confirmFinish,setConfirmFinish]=useState(false);
   const [viewedSong,setViewedSong]=useState<{showId:string;id:string}|null>(null);
   const urlDrafts=useRef<Record<string,string>>({});
   const [undo,setUndo]=useState<{message:StageMessage;revision:string}|null>(null);
@@ -60,9 +61,16 @@ export default function StageWorkspace({initialShowId}:{initialShowId:string}){
     if(!data||!song||saving.current)return;saving.current=true;epoch.current++;setBusy(true);setError("");
     try{const r=await write({action:"backing",showId:data.show.id,revision:data.revision,songId:song.id,url:stageUrl(urlDraft),backingRevision:song.backingRevision});setData(old=>old?{...old,state:r.state,revision:r.revision,show:{...old.show,songs:old.show.songs.map(s=>s.id===r.songId?{...s,urls:r.urls,backingRevision:r.backingRevision}:s)}}:old);setNotice("伴奏已存回歌曲主資料，之後的歌單也可使用。");delete urlDrafts.current[data.show.id+":"+song.id];setUrlDraft("");}catch(e){setError(e instanceof Error?e.message:"尚未確認保存，請重新整理確認歌曲主資料。");}finally{saving.current=false;setBusy(false);}
   }
-  async function capture(){
-    if(!data||saving.current)return;saving.current=true;epoch.current++;setBusy(true);setError("");
-    try{const r=await write({action:"capture",showId:data.show.id,revision:data.revision,capturing:!data.state.capturing});setData(old=>old?{...old,state:r.state,revision:r.revision,captureShowId:r.state.capturing?old.show.id:""}:old);setNotice(r.state.capturing?"開始將新提交歸入本場；既有留言仍在歷史／場外。":"已停止本場收件；觀眾仍可留言，會放在場外。");}catch(e){setError(e instanceof Error?e.message:"尚未確認保存。");}finally{saving.current=false;setBusy(false);}
+  async function showAction(action:"start"|"finish"){
+    if(!data||saving.current)return;
+    if(action==="finish"&&!confirmFinish){setConfirmFinish(true);setNotice("確認本場演出已結束？確認後停止本場收件，歌單鎖定；心得與照片可稍後回管理頁補記。");return;}
+    saving.current=true;epoch.current++;setBusy(true);setError("");
+    try{
+      const response=await fetch("/api/live/admin/shows/action",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({showId:data.show.id,action}),signal:AbortSignal.timeout(90000)});
+      const result=await response.json();if(!response.ok||result.ok!==true)throw new Error(result.error||"尚未確認操作，請重新載入確認。");
+      setConfirmFinish(false);setNotice(action==="start"?"本場已開始演出並接收新留言。":"本場已結束，請回管理頁完成結案；統計、心得與照片可稍後補上。");
+    }catch(e){setError(e instanceof Error?e.message:"尚未確認保存。");}finally{saving.current=false;setBusy(false);}
+    await refresh();
   }
   async function handleMessage(message:StageMessage,action:StageAction,restoreRevision?:string){
     if(!data||saving.current)return;saving.current=true;epoch.current++;setBusy(true);setError("");
@@ -83,7 +91,7 @@ export default function StageWorkspace({initialShowId}:{initialShowId:string}){
   const missing=data.show.songs.filter(s=>!accompaniment(s.id,s.urls));
   return <main className="live-performance">
     <header className="live-performance-header"><div><p className="live-eyebrow">MAXUPPORT LIVE / PRIVATE STAGE</p><h1>第 {data.show.sequence} 場・演出工作台</h1><p>{data.show.date.replace('T',' ')||"時間未設定"} · {data.show.location||"地點未設定"}</p></div>
-      <div className="live-performance-controls"><label>選擇場次<select aria-label="工作台場次" value={data.show.id} disabled={busy} onChange={e=>location.assign('/live/stage?show='+encodeURIComponent(e.target.value))}>{data.shows.map(s=><option key={s.id} value={s.id}>第 {s.sequence} 場 {s.status==="draft"?"草稿／排練":s.status==="performed"?"已演出":s.status==="current"?"演出中":"已發布"}</option>)}</select></label><button className="live-button" disabled={busy||locked||(!!data.captureShowId&&data.captureShowId!==data.show.id)} onClick={()=>void capture()}>{data.state.capturing?"停止本場收件":"開始接收本場新留言"}</button><Link className="live-button secondary live-performance-back" href="/live/admin">← 回到管理頁面</Link><a href="/live" target="_blank" rel="noopener noreferrer">聽眾頁 ↗</a></div>
+      <div className="live-performance-controls"><label>選擇場次<select aria-label="工作台場次" value={data.show.id} disabled={busy} onChange={e=>location.assign('/live/stage?show='+encodeURIComponent(e.target.value))}>{data.shows.map(s=><option key={s.id} value={s.id}>第 {s.sequence} 場 {s.status==="draft"?"草稿／排練":s.status==="performed"?"已演出":s.status==="current"?"演出中":"已發布"}</option>)}</select></label>{data.show.status==="next"?<button className="live-button" disabled={busy} onClick={()=>void showAction("start")}>開始本場演出並收留言</button>:data.show.status==="current"?<><button className="live-button secondary" disabled={busy} onClick={()=>void showAction("finish")}>{confirmFinish?"確認演出已結束":"結束本場演出"}</button>{confirmFinish&&<button disabled={busy} onClick={()=>{setConfirmFinish(false);setNotice("");}}>取消結束</button>}{!data.state.capturing&&<button className="live-button" disabled={busy} onClick={()=>void showAction("start")}>重新確認本場收件</button>}</>:<span>{locked?"演出已結束，歌單鎖定":"草稿排練模式，請先到管理頁發布預告"}</span>}<Link className="live-button secondary live-performance-back" href={"/live/admin?show="+encodeURIComponent(data.show.id)}>← 回到管理頁面</Link><a href="/live" target="_blank" rel="noopener noreferrer">聽眾頁 ↗</a></div>
     </header>
     <div className="live-performance-status" aria-live="polite"><span>{data.state.capturing?"● 本場收件中":"○ 尚未接收本場新留言"} · 最近同步 {new Date(data.serverTime).toLocaleTimeString('zh-TW',{hour12:false})}</span><button disabled={busy} onClick={()=>void refresh()}>立即更新</button>{data.captureShowId&&data.captureShowId!==data.show.id&&<span>另一場正在收件，請先前往該場停止。</span>}<span role={error||syncError?"alert":"status"}>{error||syncError||notice||"每 5 秒更新；進入工作台不會發布歌單或寄信。"}</span></div>
     <nav className="live-performance-mobile-tabs" aria-label="工作台分區"><button aria-pressed={mobileTab==="songs"} onClick={()=>setMobileTab("songs")}>歌單與伴奏</button><button aria-pressed={mobileTab==="messages"} onClick={()=>setMobileTab("messages")}>觀眾留言（{queue.length}）</button></nav>
@@ -99,7 +107,7 @@ export default function StageWorkspace({initialShowId}:{initialShowId:string}){
         <div className="live-performance-card-area">{card?<article className={'live-performance-message '+motion} onPointerDown={e=>{if(!(e.target as Element).closest('button,a,input,select,textarea'))pointer.current={x:e.clientX,y:e.clientY};}} onPointerCancel={()=>{pointer.current=null;}} onPointerUp={e=>{const start=pointer.current;pointer.current=null;if(!start||busy||Math.abs(e.clientY-start.y)>60)return;const dx=e.clientX-start.x;if(Math.abs(dx)>100)void handleMessage(card,dx>0?'answered':'later');}}>
           <div className="live-performance-badges"><span>{card.topic||(card.kind==="鼓勵"?"跟我說話":card.kind)}</span><span>{stageLabels[card.action]}</span><time>{new Date(card.createdAt).toLocaleString('zh-TW',{hour12:false})}</time></div><h3>{card.nickname.trim()||"一位朋友"}</h3>{card.title&&<p className="live-performance-request-song">想聽：{card.title} {card.artist&&`／${card.artist}`}</p>}<p className="live-performance-message-text">{card.message||"這位朋友留下了一首想聽的歌。"}</p><small>{card.hasContact?"已留聯絡方式；需要深入聊可標記演出後聯絡。":"未留聯絡方式，可以現場致謝或回答。"}</small>
           <div className="live-performance-message-actions"><button disabled={busy} onClick={()=>void handleMessage(card,'later')}>← 稍後再看</button><button disabled={busy} onClick={()=>void handleMessage(card,'followup')}>演出後聯絡</button><button className="live-button" disabled={busy} onClick={()=>void handleMessage(card,'answered')}>已致謝／現場已回答 →</button></div><p className="live-performance-help">滑左：稍後再看 · 滑右：已回答。只記錄狀態，不刪除、不寄信。</p>
-        </article>:<div className="live-performance-empty"><h3>目前沒有符合的留言</h3><p>{scope==="current"?"按上方「開始接收本場新留言」，再用 QR Code 送出測試；以前的留言在歷史／場外。":"可以切換分類或處理狀態查看其他留言。"}</p></div>}</div>
+        </article>:<div className="live-performance-empty"><h3>目前沒有符合的留言</h3><p>{scope==="current"?data.show.status==="current"?"本場新留言會顯示在這裡；演出前的留言可切到歷史／場外查看。":"開始演出後，新留言才會歸入本場；觀眾互動表單持續開放。":"可以切換分類或處理狀態查看其他留言。"}</p></div>}</div>
         <div className="live-performance-message-footer"><button disabled={!card||queue.length<2||busy} onClick={()=>{const index=queue.findIndex(m=>m.id===card?.id);setSelected(queue[(index+1)%queue.length].id);}}>換下一張（不改狀態）</button>{undo&&<button disabled={busy} onClick={()=>void handleMessage(undo.message,undo.message.action,undo.revision)}>復原上一筆處理</button>}<Link href="/live/admin">演出後到收件匣聯絡</Link></div>
       </section>
     </div>

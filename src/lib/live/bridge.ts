@@ -24,7 +24,7 @@ export async function callBridge(request: Record<string, unknown>) {
       signature: signBridgePayload(payload, timestamp, secret),
     }),
     cache: "no-store",
-    signal: AbortSignal.timeout(25000),
+    signal: AbortSignal.timeout(request.operation === "closeoutPhoto" ? 90000 : 25000),
   });
   const result = await response.json();
   if (!response.ok || !result || typeof result !== "object")

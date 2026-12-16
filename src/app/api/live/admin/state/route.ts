@@ -69,6 +69,8 @@ export async function PUT(request: Request) {
         { error: "Google Sheet 已有其他修改，請先重新載入再編輯。" },
         { status: 409, headers },
       );
+    if (result.ok !== true && typeof result.error === "string")
+      return Response.json({error:result.error},{status:400,headers});
     if (result.ok !== true || typeof result.revision !== "string")
       throw new Error();
     after(() => drainNotifications());

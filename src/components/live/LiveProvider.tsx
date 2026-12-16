@@ -25,6 +25,7 @@ type Store = {
   saving: boolean;
   dirty: boolean;
   syncMessage: string;
+  closedShowIds: string[];
   refreshAdmin: (discard?: boolean) => Promise<void>;
   saveAdmin: (nextShows?: Show[]) => Promise<boolean>;
   songs: Song[];
@@ -165,7 +166,7 @@ export default function LiveProvider({
         return false;
       }
       const persistedShows: Show[] = Array.isArray(result.shows) ? result.shows : snapshot.shows;
-      setBaseline({ ...snapshot, shows: persistedShows, revision: result.revision });
+      setBaseline({ ...snapshot, closedShowIds: baseline.closedShowIds, shows: persistedShows, revision: result.revision });
       rawSetShows((old) => old.map((show) => {
         const saved = persistedShows.find((s) => s.id === show.id);
         return show.status === "performed" && saved?.recordImage ? {...show, recordImage: saved.recordImage} : show;
@@ -190,6 +191,7 @@ export default function LiveProvider({
         saving,
         dirty,
         syncMessage,
+        closedShowIds: baseline?.closedShowIds ?? [],
         refreshAdmin,
         saveAdmin,
         songs,
