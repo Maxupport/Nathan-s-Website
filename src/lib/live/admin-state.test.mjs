@@ -112,3 +112,23 @@ test("public show reconstruction strips contact fields and draft publishing requ
     }),
   );
 });
+
+test("publishing accepts a manually arranged setlist without category quotas or warning overrides", () => {
+  const custom = {
+    ...show,
+    status: "next",
+    date: "2026-12-20T18:30",
+    location: "隔離測試場地",
+    items: Array.from({ length: 7 }, (_, index) => ({
+      slot: "機動",
+      song: { ...song, id: "custom-" + index, title: "自選歌曲 " + index, category: "華文" },
+    })),
+    overrideWarnings: [],
+  };
+  const changes = parseChanges({ songs: [], shows: [custom], submissions: [] });
+  assert.equal(changes.shows[0].items.length, 7);
+  assert.deepEqual(changes.shows[0].items.map(item => item.song.id), custom.items.map(item => item.song.id));
+  assert.deepEqual(changes.shows[0].overrideWarnings, []);
+  assert.throws(() => parseShow({ ...custom, location: "" }));
+  assert.throws(() => parseShow({ ...custom, date: "" }));
+});
