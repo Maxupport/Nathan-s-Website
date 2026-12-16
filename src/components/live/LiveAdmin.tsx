@@ -79,7 +79,6 @@ export default function LiveAdmin() {
   const [adding, setAdding] = useState(false);
   const [replacement, setReplacement] = useState("");
   const [slot, setSlot] = useState<Slot>("機動");
-  const [confirmPublish, setConfirmPublish] = useState(false);
   const [confirmComplete, setConfirmComplete] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [drawMode, setDrawMode] = useState<Mode>("oldies");
@@ -87,7 +86,6 @@ export default function LiveAdmin() {
   const [drawing, setDrawing] = useState(false);
   const show = shows.find((s) => s.id === selected) ?? shows[0];
   const excluded = previousIds(shows);
-  const issues = show ? warnings(show, songs, excluded) : [];
   const editable = show?.status === "draft";
   const matches = songs.filter(
     (s) =>
@@ -99,7 +97,6 @@ export default function LiveAdmin() {
       setShows((old) =>
         old.map((s) => (s.id === show.id ? { ...s, ...change } : s)),
       );
-    setConfirmPublish(false);
   }
   function move(from: number, to: number) {
     if (!show || !editable || to < 0 || to >= show.items.length) return;
@@ -118,15 +115,11 @@ export default function LiveAdmin() {
       setNotice("已有一場下一場預告，請先完成場次切換。");
       return;
     }
-    if (issues.length && !confirmPublish) {
-      setConfirmPublish(true);
-      return;
-    }
     const items = show.items.map((item) => ({
       ...item,
       song: { ...(songs.find((s) => s.id === item.song.id) ?? item.song) },
     }));
-    updateShow({ status: "next", items, overrideWarnings: issues });
+    updateShow({ status: "next", items, overrideWarnings: [] });
     setSubmissions((old) =>
       old.map((s) =>
         s.kind === "點歌" &&
@@ -145,7 +138,6 @@ export default function LiveAdmin() {
           : s,
       ),
     );
-    setConfirmPublish(false);
     setNotice(
       managed
         ? "預告已準備好，請按「儲存修改」後公開。通知尚未寄送。"
@@ -167,7 +159,7 @@ export default function LiveAdmin() {
         }
       } else setShows(nextShows);
       const incomplete = drafts.some((draft) => warnings(draft, songs, excluded).length);
-      setNotice(`已抽出並${managed ? "儲存" : "建立"} ${drafts.length} 份可編輯歌單。${incomplete ? "分類或曲目不足，請查看配置提醒並調整。" : "可以直接調整順序與替換歌曲。"}`);
+      setNotice(`已抽出並${managed ? "儲存" : "建立"} ${drafts.length} 份可編輯歌單。${incomplete ? "部分分類或曲目不足，已保留抽取結果，可手動調整後發布。" : "可以直接調整順序與替換歌曲。"}`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "無法建立歌單，請稍後重試。");
     } finally {
@@ -442,7 +434,6 @@ export default function LiveAdmin() {
                   className={show?.id === s.id ? "active" : ""}
                   onClick={() => {
                     setSelected(s.id);
-                    setConfirmPublish(false);
                     setConfirmComplete(false);
                     setConfirmDelete(false);
                     setNotice("");
@@ -531,7 +522,7 @@ export default function LiveAdmin() {
                   </div>
                   </details>
                   <p className="live-form-note">
-                    台文 2 · 英文 2 · 中國歌 2 · 專題 5 · 固定壓軸 1（晚安台灣／滅火器）；共 12 首。可拖曳或上下排序，移動壓軸會顯示提醒。
+                    台文 2 · 英文 2 · 中國歌 2 · 專題 5 · 固定壓軸 1（晚安台灣／滅火器）；共 12 首。可自由替換或調整順序，發布時採用目前歌單。
                   </p>
                   <ol className="live-editor-list">
                     {show.items.map((item, index) => (
@@ -696,46 +687,17 @@ export default function LiveAdmin() {
                       </label>
                     </div>
                   </section>
-                  <section
-                    className={`live-validation ${issues.length ? "has-warnings" : ""}`}
-                  >
-                    <strong>
-                      {issues.length
-                        ? `${issues.length} 項配置提醒`
-                        : "12 首配置檢查通過"}
-                    </strong>
-                    {issues.length ? (
-                      <ul>
-                        {issues.map((issue, i) => (
-                          <li key={i}>{issue}</li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p>可以再調整順序，準備好了就發布。</p>
-                    )}
-                    {show.overrideWarnings.length > 0 && (
-                      <p>
-                        此發布版本已確認 {show.overrideWarnings.length} 項警告。
-                      </p>
-                    )}
-                  </section>
+                  <p className="live-form-note">
+                    抽歌時依規則配置；發布時以目前歌單為準，可自由調整曲目與順序。
+                  </p>
                   {editable && (
-                    <>
-                      <button
-                        className="live-button live-full"
-                        onClick={publish}
-                      >
-                        {confirmPublish
-                          ? "我已確認警告，仍要發布"
-                          : "發布下一場預告"}
-                        <ArrowUpRight size={17} />
-                      </button>
-                      {confirmPublish && (
-                        <p className="live-form-note" role="alert">
-                          請閱讀上方警告；再次按下按鈕即依目前歌單發布。
-                        </p>
-                      )}
-                    </>
+                    <button
+                      className="live-button live-full"
+                      onClick={publish}
+                    >
+                      發布下一場預告
+                      <ArrowUpRight size={17} />
+                    </button>
                   )}
                   {show.status === "next" && (
                     <button
