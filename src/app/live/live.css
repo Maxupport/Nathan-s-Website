@@ -2405,3 +2405,27 @@
 .live-editor-side .live-form label { font-size:15px; }
 .live-editor-side .live-form input,.live-editor-side .live-form textarea { font-size:16px; }
 @media (min-width:601px) and (max-width:1100px) { .live-editor-side { display:flex; } }
+
+.with-deck .live-performance-panel:first-child { overflow:auto; overscroll-behavior:contain; }
+.with-deck .live-performance-panel:first-child>* { flex:none; }
+.with-deck .live-performance-current { max-height:none;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px }
+.with-deck .live-performance-current label,.stage-music label { display:flex; align-items:center; flex-wrap:wrap; }
+.with-deck .live-performance-current input[type=checkbox],.stage-music input[type=checkbox]{width:22px;min-height:22px;height:22px}
+.with-deck .live-performance-song-list { overflow:visible; }
+.stage-music .line { display:flex;gap:6px;align-items:center;flex-wrap:wrap }
+.stage-music strong { font-size:20px;flex:auto;overflow-wrap:anywhere }
+.stage-music .line>* { min-height:44px;display:flex;align-items:center }
+.stage-music iframe { display:block;width:100%;height:clamp(200px,36dvh,420px);border:0;border-radius:10px;margin:7px 0 }
+.stage-music input { max-width:100% }
+.stage-music summary { padding:10px 0;cursor:pointer }
+@media(min-width:760px){
+ .with-deck.live-performance { padding:10px;gap:8px }
+ .with-deck .live-performance-columns {grid-template-columns: minmax(0,3fr) minmax(320px,2fr);gap:12px}
+ .with-deck .live-performance-panel { padding:12px;overflow:auto }
+ .with-deck .live-performance-header { flex-wrap:wrap;gap:6px }
+ .with-deck .live-performance-header>div:first-child { display:flex;align-items:center;gap:10px }
+ .with-deck .live-eyebrow {display:none}
+ .with-deck .live-performance-panel:first-child h2 {font-size:16px;margin-bottom:4px}
+ .with-deck .live-performance-controls {gap:7px}
+ .with-deck .live-performance-card-area {min-height:220px}
+}
