@@ -162,3 +162,22 @@ test("missing or disabled closer remains an explicit shortage and manually movin
  const moved=[items.at(-1),...items.slice(0,-1)];
  assert.ok(warnings(show(moved),demoSongs).some(w=>w.includes('最後一首')));
 });
+
+test("refill uses the oldest last performance and preserves the closer",()=>{
+ const base=demoSongs.filter(s=>s.category!=="台文"||s.title==="晚安台灣");
+ const candidates=['fresh','old','recent','disabled'].map(id=>({...demoSongs[0],id,title:id,category:'台文',ready:id!=='disabled',era:"2010 年起"}));
+ const history=[['recent'],['old'],['recent']].map(([id],i)=>({...show([{song:candidates.find(s=>s.id===id),slot:'台文'}]),status:'performed',sequence:i+1}));
+ const before=JSON.stringify(history);
+ const [draft]=drawShowDrafts([...base,...candidates],history,'oldies','');
+ assert.deepEqual(draft.items.filter(i=>i.slot==='台文').map(i=>i.song.id).sort(),['fresh','old']);
+ assert.equal(draft.items.length,12);
+ assert.equal(draft.items.at(-1).song.title,'晚安台灣');
+ assert.equal(JSON.stringify(history),before)
+});
+test("absolute shortage uses flexible slots without duplicating a song",()=>{
+ const songs=demoSongs.filter(s=>s.category!=='英文');
+ const [draft]=drawShowDrafts(songs,[],'oldies','');
+ assert.equal(new Set(draft.items.map(i=>i.song.id)).size,12);
+ assert.equal(draft.items.filter(i=>i.slot==='機動').length,3);
+ assert.equal(draft.items.at(-1).song.title,'晚安台灣')
+})

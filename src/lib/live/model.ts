@@ -310,7 +310,6 @@ export function drawShowDrafts(
   if (mode === "artist" && !artist.trim())
     throw new Error("請先填寫專題歌手。");
   const sequence = Math.max(0, ...shows.map((show) => show.sequence));
-  const excluded = previousIds(shows);
   return Array.from({ length: 1 }, (_, index) => ({
     id: crypto.randomUUID(),
     sequence: sequence + index + 1,
@@ -319,11 +318,47 @@ export function drawShowDrafts(
     copy: "",
     mode,
     artist: mode === "artist" ? artist.trim() : "",
-    items: generate(songs, mode, artist, excluded).map((item) => ({
+    items: drawWithRefill(songs, shows, mode, artist).map((item) => ({
       ...item,
       song: { ...item.song },
     })),
     status: "draft",
     overrideWarnings: [],
   }));
+}
+
+
+// Keep the strict matcher for category assignment. Add one eligible song at
+// a time, retaining a repeat only when it increases the matching size.
+export function drawWithRefill(songs: Song[], shows: Show[], mode: Mode, artist: string): Item[] {
+  const last = new Map<string, number>();
+  for (const show of shows) {
+    if (show.status !== "performed") continue;
+    for (const { song } of show.items)
+      last.set(song.id, Math.max(show.sequence, last.get(song.id) ?? 0));
+  }
+  const age = (s: Song) => last.get(s.id) ?? 0;
+  const blocked = new Set(previousIds(shows));
+  let items = generate(songs, mode, artist, [...blocked]);
+  if (items.length === slots.length) return items;
+
+  const pool = songs.filter(s => s.ready && !isClosingSong(s)).sort((a,b)=>age(a)-age(b));
+  for (const candidate of pool) {
+    if (!blocked.delete(candidate.id)) continue;
+    const next = generate(songs, mode, artist, [...blocked]);
+    if (next.length > items.length) items = next;
+    else blocked.add(candidate.id);
+    if (items.length === slots.length) return items;
+  }
+
+  // Never use a different song as the required closer.
+  const used = new Set(items.map(i => i.song.id));
+  for (const song of pool) {
+    if (items.filter(i => !isClosingSong(i.song)).length >= slots.length - 1) break;
+    if (used.has(song.id)) continue;
+    const end = items.findIndex(i => isClosingSong(i.song));
+    items.splice(end < 0 ? items.length : end, 0, { song, slot: "機動" });
+    used.add(song.id);
+  }
+  return items;
 }
