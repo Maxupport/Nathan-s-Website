@@ -1,3 +1,4 @@
+import {loadHistory} from "@/lib/live/sung-history";
 import { isOwner } from "@/lib/live/auth";
 import { callBridge } from "@/lib/live/bridge";
 import { decodeAdmin, parseChanges } from "@/lib/live/admin-state";
@@ -17,7 +18,9 @@ export async function GET() {
     if (result.ok !== true) throw new Error();
     if (result.notificationsPending === true)
       after(() => drainNotifications(1));
-    return Response.json(decodeAdmin(result), { headers });
+    const data = decodeAdmin(result);
+    await loadHistory(data.shows);
+    return Response.json(data, { headers });
   } catch {
     return Response.json(
       { error: "無法讀取 Google Sheet，請稍後重試。" },
@@ -59,6 +62,11 @@ export async function PUT(request: Request) {
     );
   }
   try {
+    if (changes.shows?.some(show => show.status === "performed")) {
+      const current = decodeAdmin(await callBridge({operation:"adminRead"}));
+      if (changes.shows.some(show => show.status === "performed" && !current.shows.some(old => old.id === show.id && old.status === "performed")))
+        return Response.json({error:"請先核對實唱歌單再結束演出。"},{status:409,headers});
+    }
     const result = await callBridge({
       operation: "adminSave",
       revision: value.revision,

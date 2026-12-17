@@ -146,7 +146,7 @@ export default function LiveProvider({
     const pendingChanges = changesSince(baseline, snapshot);
     if (pendingChanges.shows) pendingChanges.shows = pendingChanges.shows.map((show) => {
       if (show.status !== "performed") return show;
-      const copy = {...show}; delete copy.recordImage; return copy;
+      const copy = {...show}; delete copy.recordImage; delete copy.performedIds; return copy;
     });
     if (nextShows) {
       edits.current++;
@@ -165,7 +165,10 @@ export default function LiveProvider({
         setSyncMessage(result?.error ?? "尚未確認保存，請重新載入檢查。");
         return false;
       }
-      const persistedShows: Show[] = Array.isArray(result.shows) ? result.shows : snapshot.shows;
+      const persistedShows: Show[] = Array.isArray(result.shows) ? result.shows.map((show: Show) => {
+        const original = snapshot.shows.find(s => s.id === show.id);
+        return original?.performedIds ? {...original, recordImage: show.recordImage ?? original.recordImage} : show;
+      }) : snapshot.shows;
       setBaseline({ ...snapshot, closedShowIds: baseline.closedShowIds, shows: persistedShows, revision: result.revision });
       rawSetShows((old) => old.map((show) => {
         const saved = persistedShows.find((s) => s.id === show.id);

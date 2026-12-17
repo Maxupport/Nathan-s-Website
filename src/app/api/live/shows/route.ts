@@ -1,3 +1,5 @@
+import {loadHistory} from "@/lib/live/sung-history";
+import {performedItems} from "@/lib/live/model";
 import { callBridge } from "@/lib/live/bridge";
 import { parseShow } from "@/lib/live/admin-state";
 import { liveAvailable } from "@/lib/live/config";
@@ -10,9 +12,21 @@ export async function GET() {
     const result = await callBridge({ operation: "publicRead" });
     if (result.ok !== true || !Array.isArray(result.shows)) throw new Error();
     // Reconstruct each allowed field, discarding unknown Sheet JSON properties.
+    const shows = result.shows.map(parseShow).filter(s => s.status !== "draft");
+    const previous = shows.filter(s => s.status === "performed").sort((a,b)=>b.sequence-a.sequence)[0];
+    if(previous){
+      try {
+        await loadHistory([previous]);
+        previous.items=performedItems(previous);
+        delete previous.performedIds;
+      } catch {
+        // Keep the current show available when the previous record is unavailable.
+        shows.splice(shows.indexOf(previous),1);
+      }
+    }
     return Response.json(
       {
-        shows: result.shows.map(parseShow).filter((s) => s.status !== "draft"),
+        shows: shows.filter(s=>s.status!=="performed"||s===previous),
       },
       {
         headers: {

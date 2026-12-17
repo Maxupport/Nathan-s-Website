@@ -80,6 +80,7 @@ const entrances: Array<{
 ];
 
 function Setlist({ show }: { show: Show }) {
+  if (show.status === "performed" && !show.items.length) return <p>本場沒有實唱歌曲。</p>;
   return (
     <>
     <p className="live-form-note">點歌曲名稱看歌詞，返回即可繼續互動。</p>
