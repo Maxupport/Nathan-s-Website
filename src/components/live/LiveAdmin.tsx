@@ -20,7 +20,7 @@ import {
 import { useState, useEffect, useEffectEvent, useCallback, type FormEvent } from "react";
 import {
   categories,
-  generate,
+  drawWithRefill,
   drawShowDrafts,
   previousIds,
   warnings,
@@ -132,7 +132,9 @@ export default function LiveAdmin() {
         }
       } else setShows(nextShows);
       const incomplete = drafts.some((draft) => warnings(draft, songs, excluded).length);
-      setNotice(`已抽出並${managed ? "儲存" : "建立"} ${drafts.length} 份可編輯歌單。${incomplete ? "部分分類或曲目不足，已保留抽取結果，可手動調整後發布。" : "可以直接調整順序與替換歌曲。"}`);
+      const repeats = drafts[0].items.slice(0,-1).filter(i=>excluded.includes(i.song.id)).map(i=>i.song.title);
+      const extra = drafts[0].items.slice(0,-1).filter(i=>i.slot==="機動").map(i=>i.song.title);
+      setNotice(`已抽出並${managed ? "儲存" : "建立"} ${drafts.length} 份可編輯歌單。${repeats.length ? "近期遞補："+repeats.join("、")+"。" : ""}${extra.length ? "機動補位："+extra.join("、")+"。" : ""}${incomplete ? "請確認下方配置與近期重唱提醒，可再調整。" : "可以直接調整順序與替換歌曲。"}`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "無法建立歌單，請稍後重試。");
     } finally {
@@ -387,7 +389,7 @@ export default function LiveAdmin() {
             </div>
             <section className="live-panel live-build-panel" aria-label="一鍵建構歌單">
               <h2>{pendingShow ? `繼續第 ${pendingShow.sequence} 場` : unclosedShow ? "先完成上一場結案" : "安排一場新的演出"}</h2>
-              <p className="live-form-note">台文 2 · 英文 2 · 中國歌 2 · 專題 5 · 固定壓軸 1（晚安台灣／滅火器）；共 12 首，至少一首炫技。壓軸可連場重複，其餘排除最近三場；不足會列出缺口。</p>
+              <p className="live-form-note">台文 2 · 英文 2 · 中國歌 2 · 專題 5 · 固定壓軸 1（晚安台灣／滅火器）；共 12 首，至少一首炫技。壓軸固定，其餘優先避開近三場。缺額先由同類最久沒唱的歌遞補，仍不足則補機動歌曲。</p>
               <div className="live-generation">
                 <label>新歌單的五首專題
                   <select value={drawMode} disabled={drawing} onChange={(event) => setDrawMode(event.target.value as Mode)}>
@@ -483,11 +485,11 @@ export default function LiveAdmin() {
                       className="live-button secondary"
                       onClick={() => {
                         updateShow({
-                          items: generate(
+                          items: drawWithRefill(
                             songs,
+                            shows,
                             show.mode,
                             show.artist,
-                            excluded,
                           ),
                         });
                         setNotice("已重新抽選；請確認下方配置警告與演出順序。");
