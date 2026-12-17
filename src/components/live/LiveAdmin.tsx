@@ -447,7 +447,7 @@ export default function LiveAdmin() {
                     </span>
                   </div>
                   {["draft", "next"].includes(show.status) && <div><button className="live-button secondary" disabled={saving || drawing || (managed && dirty)} onClick={() => void deleteShow()}><Trash2 size={16} />{confirmDelete ? `確認刪除第 ${show.sequence} 場歌單` : "刪除這份未演出歌單"}</button>{confirmDelete && <><p role="alert">再次確認後會刪除此歌單；若已發布，觀眾頁的預告也會移除。</p><button className="live-button secondary" onClick={() => setConfirmDelete(false)}>取消刪除</button></>}</div>}
-                  {show.status === "performed" && <div className="live-notice"><p>已演出紀錄已鎖定，不能修改或刪除。</p>{show.recordImage && <><a href={show.recordImage} target="_blank" rel="noreferrer">檢視演出紀錄圖</a><button className="live-button secondary" onClick={() => void downloadRecord(show.recordImage!, show.sequence)}>下載演出紀錄 PNG</button></>}</div>}
+                  {show.status === "performed" && <div className="live-notice"><p>已演出紀錄已鎖定，不能修改或刪除。{show.performedIds && <>實唱 {show.performedIds.length} 首，紀錄圖保留原排歌單。</>}</p>{show.recordImage && <><a href={show.recordImage} target="_blank" rel="noreferrer">檢視演出紀錄圖</a><button className="live-button secondary" onClick={() => void downloadRecord(show.recordImage!, show.sequence)}>下載演出紀錄 PNG</button></>}</div>}
                   <details className="live-redraw">
                   <summary>重新抽選這份草稿（會替換目前歌單）</summary>
                   <div className="live-generation">
@@ -532,6 +532,7 @@ export default function LiveAdmin() {
                           <strong>{item.song.title}</strong>
                           <small>
                             {item.song.artist}
+                            {show.performedIds && (show.performedIds.includes(item.song.id) ? " · 已唱" : " · 未唱")}
                             {item.song.showcase ? " · 炫技" : ""}
                           </small>
                         </div>

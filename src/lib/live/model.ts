@@ -38,6 +38,7 @@ export type Show = {
   status: "draft" | "next" | "current" | "performed";
   overrideWarnings: string[];
   recordImage?: string;
+  performedIds?: string[];
 };
 
 export function transitionShow(
@@ -270,12 +271,17 @@ export function warnings(
   return output;
 }
 
+export function performedItems(show: Show) {
+  const ids = show.performedIds;
+  return ids ? show.items.filter(item => ids.includes(item.song.id)) : show.items;
+}
+
 export function previousIds(shows: Show[]): string[] {
   return shows
     .filter((s) => s.status === "performed")
     .sort((a, b) => b.sequence - a.sequence)
     .slice(0, 3)
-    .flatMap((s) => s.items.map((i) => i.song.id));
+    .flatMap((s) => performedItems(s).map((i) => i.song.id));
 }
 
 export function initialShows(): Show[] {
@@ -334,7 +340,7 @@ export function drawWithRefill(songs: Song[], shows: Show[], mode: Mode, artist:
   const last = new Map<string, number>();
   for (const show of shows) {
     if (show.status !== "performed") continue;
-    for (const { song } of show.items)
+    for (const { song } of performedItems(show))
       last.set(song.id, Math.max(show.sequence, last.get(song.id) ?? 0));
   }
   const age = (s: Song) => last.get(s.id) ?? 0;

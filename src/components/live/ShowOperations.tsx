@@ -8,6 +8,10 @@ export default function ShowOperations({show,shows,managed,saving,dirty,save,ref
   const issues=show.status==="draft"?showActionIssues(show,shows,"publish"):[];
   async function action(value:string){
     if(busy||saving)return;
+    if(value==="finish"&&managed){
+      if(dirty&&!await save()){setMessage("請先確認修改已保存再結束演出。");return}
+      location.assign("/live/stage?review=1&show="+encodeURIComponent(show.id));return;
+    }
     const problems=showActionIssues(show,shows,value);
     if(problems.length){setMessage(problems.map(p=>p.message).join(" "));setBlocking(problems.find(p=>p.showId)?.showId||"");return;}
     if(["finish","unpublish"].includes(value)&&confirm!==value){setConfirm(value);setMessage(value==="finish"?"確認本場演出已結束？結束後停止本場收件，歌單鎖定；接著填寫結案紀錄。":"確認取消這場預告、保留為可編輯草稿？已寄出的通知不會收回。");return;}
@@ -29,7 +33,7 @@ export default function ShowOperations({show,shows,managed,saving,dirty,save,ref
     {issues.length>0&&<div className="live-notice" role="status"><div><strong>發布前請先處理</strong><ul>{issues.map((issue,i)=><li key={i}>{issue.message} {issue.showId?<button type="button" onClick={()=>onSelect(issue.showId!)}>前往該場處理</button>:issue.field?<a href={"#"+issue.field}>前往補填</a>:null}</li>)}</ul></div></div>}
     {show.status==="draft"&&<button type="button" className="live-button live-full" disabled={busy||saving} onClick={()=>void action("publish")}>{busy?"正在確認保存…":"儲存並發布本場預告"}</button>}
     {show.status==="next"&&<><p>預告已發布。到現場後再按下方按鈕；開始時會自動開啟本場留言收件。</p><button type="button" className="live-button live-full" disabled={busy||saving} onClick={()=>void action("start")}>{busy?"正在確認…":"開始本場演出並收留言"}</button><button type="button" className="live-button secondary live-full" disabled={busy||saving} onClick={()=>void action("unpublish")}>{confirm==="unpublish"?"確認取消預告，回到草稿":"取消預告，回到草稿"}</button></>}
-    {show.status==="current"&&<><p>本場演出中，新留言會歸入本場。</p><Link className="live-button live-full" href={"/live/stage?show="+encodeURIComponent(show.id)}>進入本場演出工作台</Link><button type="button" className="live-button secondary live-full" disabled={busy||saving} onClick={()=>void action("finish")}>{confirm==="finish"?"確認演出已結束":"結束演出，填寫結案"}</button></>}
+    {show.status==="current"&&<><p>本場演出中，新留言會歸入本場。</p><Link className="live-button live-full" href={"/live/stage?show="+encodeURIComponent(show.id)}>進入本場演出工作台</Link><button type="button" className="live-button secondary live-full" disabled={busy||saving} onClick={()=>void action("finish")}>{confirm==="finish"?"確認演出已結束":"核對實唱歌單並結束演出"}</button></>}
     {message&&<p role="status" className="live-form-note">{message} {blocking&&<button type="button" onClick={()=>onSelect(blocking)}>前往阻擋的場次</button>}</p>}
     {confirm&&<button type="button" onClick={()=>{setConfirm("");setMessage("");}}>取消這次操作</button>}
   </section>;

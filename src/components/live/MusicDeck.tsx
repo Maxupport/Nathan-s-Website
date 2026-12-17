@@ -129,7 +129,11 @@ export default function MusicDeck({
       if (join.current) light();
       setNotice("伴奏已暫停");
     }
-    if (n === 0 && playing.current) finish();
+    if (n === 0 && playing.current) {
+      playing.current = false;
+      if (join.current) light();
+      setNotice("伴奏已結束。按「唱完了」才會記錄實唱。");
+    }
   });
   useEffect(
     () => () => {
