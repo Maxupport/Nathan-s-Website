@@ -20,6 +20,7 @@ import {
 import { useState, useEffect, useEffectEvent, useCallback, type FormEvent } from "react";
 import {
   categories,
+  drawable,
   drawWithRefill,
   drawShowDrafts,
   previousIds,
@@ -357,9 +358,9 @@ export default function LiveAdmin() {
             </strong>
           </div>
           <div>
-            <small>可上場</small>
+            <small>可抽歌（有正式伴奏）</small>
             <strong>
-              {songs.filter((s) => s.ready).length}
+              {songs.filter(drawable).length}
               <span>首</span>
             </strong>
           </div>
@@ -389,7 +390,7 @@ export default function LiveAdmin() {
             </div>
             <section className="live-panel live-build-panel" aria-label="一鍵建構歌單">
               <h2>{pendingShow ? `繼續第 ${pendingShow.sequence} 場` : unclosedShow ? "先完成上一場結案" : "安排一場新的演出"}</h2>
-              <p className="live-form-note">台文 2 · 英文 2 · 中國歌 2 · 專題 5 · 固定壓軸 1（晚安台灣／滅火器）；共 12 首，至少一首炫技。壓軸固定，其餘優先避開近三場。缺額先由同類最久沒唱的歌遞補，仍不足則補機動歌曲。</p>
+              <p className="live-form-note">台文 2 · 英文 2 · 中國歌 2 · 專題 5 · 固定壓軸 1（晚安台灣／滅火器）；共 12 首，至少一首炫技。壓軸固定，其餘優先避開近三場。只抽可上場且有正式 YouTube 伴奏的歌曲，候選連結不列入。缺額先由同類最久沒唱的歌遞補，仍不足則補機動歌曲。</p>
               <div className="live-generation">
                 <label>新歌單的五首專題
                   <select value={drawMode} disabled={drawing} onChange={(event) => setDrawMode(event.target.value as Mode)}>
@@ -584,7 +585,7 @@ export default function LiveAdmin() {
                           {songs.map((s) => (
                             <option key={s.id} value={s.id}>
                               {s.title} — {s.artist}
-                              {s.ready ? "" : "（不可上場）"}
+                              {!s.ready ? "（不可上場）" : !s.hasBacking ? "（缺正式伴奏）" : ""}
                             </option>
                           ))}
                         </select>

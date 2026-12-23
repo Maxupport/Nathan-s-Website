@@ -68,7 +68,7 @@ export default function MusicDeck({
   track,
   onDone,
   onLyrics,
-  search,
+  lyricState,
   title,
   disabled,
 }: {
@@ -76,7 +76,7 @@ export default function MusicDeck({
   track: string;
   onDone: () => void;
   onLyrics: () => void;
-  search: boolean;
+  lyricState: "loading" | "ready" | "missing" | "error";
   title: string;
   disabled: boolean;
 }) {
@@ -208,7 +208,9 @@ export default function MusicDeck({
     <div className="stage-music">
       <div className="line">
         <strong>{title}</strong>
-        <button onClick={onLyrics}>{search ? "找歌詞" : "開歌詞"} ↗</button>
+        <button onClick={onLyrics} disabled={lyricState === "loading" || lyricState === "missing"}>
+          {{ loading: "載入歌詞連結中…", ready: "開歌詞 ↗", missing: "尚缺歌詞連結", error: "重試載入歌詞" }[lyricState]}
+        </button>
         <button
           onClick={() => {
             if (bg) stop();

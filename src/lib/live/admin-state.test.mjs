@@ -132,3 +132,21 @@ test("publishing accepts a manually arranged setlist without category quotas or 
   assert.throws(() => parseShow({ ...custom, location: "" }));
   assert.throws(() => parseShow({ ...custom, date: "" }));
 });
+
+test("draw eligibility requires approved YouTube backing, not a cover, placeholder or candidate",()=>{
+ const url="https://youtu.be/ag4TkCpfHlM";
+ const songs=[["否",url],["是","V"],["是",""],["是","https://youtu.be/short"],["是","https://example.org"],["是","V\n"+url]].map(([flag,value],i)=>{
+  const row=["s"+i,"歌曲","歌手","華文","否","否","否","是",flag,value,url];
+  row[19]=url;return row;
+ });
+ const data=decodeAdmin({revision:"a".repeat(64),songs,shows:[],submissions:[]});
+ assert.deepEqual(data.songs.map(s=>s.hasBacking),[false,false,false,false,false,true]);
+ assert.ok(data.songs.every(s=>s.ready));
+});
+
+test("derived backing flags do not dirty saved shows",()=>{
+ const before={shows:[{...show,items:[{song,slot:"台文"}]}],songs:[],submissions:[]};
+ const after=structuredClone(before);
+ after.shows[0].items[0].song.hasBacking=true;
+ assert.equal(changesSince(before,after).shows,null);
+});

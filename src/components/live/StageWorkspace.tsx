@@ -1,7 +1,7 @@
 "use client";
 import SungReview from "./SungReview";
 import MusicDeck from "./MusicDeck";
-import {usesDeck,lyricsFor} from "@/lib/live/playback";
+import {usesDeck,lyricsFor,youtubeId} from "@/lib/live/playback";
 import Link from "next/link";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {stageSongOrder,stageLabels,stageQueue,stageUrl,stageViewedSong,type StageAction,type StageData,type StageMessage} from "@/lib/live/stage";
@@ -49,20 +49,27 @@ export default function StageWorkspace({initialShowId}:{initialShowId:string}){
   const card=queue.find(m=>m.id===selected)||queue[0];
   const song=stageViewedSong(data,viewedSong);
   const modern=!!data&&usesDeck(data.show);
-  const [links,setLinks]=useState<Record<string,string>>({});
+  const [links,setLinks]=useState<Record<string,string>|null>(null);
+  const [linkError,setLinkError]=useState(false);
+  const [retryLinks,setRetryLinks]=useState(0);
   const [autoLyrics,setAutoLyrics]=useState(true);
   const tab=useRef<Window|null>(null);
   useEffect(()=>{
     if(!modern)return;
     const controller=new AbortController();
     fetch("/api/live/admin/stage/lyrics",{cache:"no-store",signal:controller.signal})
-      .then(r=>r.ok?r.json():{}).then(setLinks).catch(()=>{});
+      .then(r=>{if(!r.ok)throw Error();return r.json()})
+      .then(value=>{if(!controller.signal.aborted)setLinks(value)})
+      .catch(()=>{if(!controller.signal.aborted)setLinkError(true)});
     return()=>controller.abort()
-  },[modern,showId]);
+  },[modern,showId,retryLinks]);
   function openLyrics(track:NonNullable<typeof song>,focus:boolean){
+    if(linkError&&focus){setLinkError(false);setRetryLinks(n=>n+1);return}
+    if(!links)return;
     const url=lyricsFor(track,links);
-    if(!["mojimlyrics.com","www.kkbox.com"].includes(new URL(url).hostname)){
-      if(focus)window.open(url,"_blank","noopener,noreferrer");
+    if(!url)return;
+    if(!["mojimlyrics.com","www.mojimlyrics.com","www.kkbox.com","www.mulanci.org","music-tw.line.me","paroles2chansons.lemonde.fr"].includes(new URL(url).hostname)){
+      window.open(url,"_blank","noopener,noreferrer");
       return
     }
     try{
@@ -81,7 +88,7 @@ export default function StageWorkspace({initialShowId}:{initialShowId:string}){
     setViewedSong({showId:data.show.id,id});setUrlDraft(urlDrafts.current[data.show.id+":"+id]||"");
     try{sessionStorage.setItem("live-performance-song-"+data.show.id,id);}catch{}
   }
-  const accompaniment=(id:string,urls:string[])=>stageUrl(data?.state.overrides[id])||urls.map(stageUrl).find(Boolean)||"";
+  const accompaniment=(id:string,urls:string[])=>stageUrl(data?.state.overrides[id])||urls.map(stageUrl).find(url=>youtubeId(url))||urls.map(stageUrl).find(Boolean)||"";
   async function write(body:Record<string,unknown>){
     const r=await fetch('/api/live/admin/stage',{method:"PUT",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
     if(r.status===401)throw new Error("登入已過期，請回管理後台登入。");
@@ -134,7 +141,7 @@ export default function StageWorkspace({initialShowId}:{initialShowId:string}){
       <section className={'live-performance-panel '+(mobileTab==="songs"?'mobile-active':'')} aria-label="歌單與伴奏"><h2>歌單與伴奏 <small>{data.state.doneIds.length}/{data.show.songs.length} 已唱</small></h2>
         {modern&&song?<MusicDeck key={data.show.id} track={song.id} title={song.title+" · "+song.artist}
           url={accompaniment(song.id,song.urls)} onLyrics={()=>openLyrics(song,true)}
-          search={lyricsFor(song,links).includes("/search?")}
+          lyricState={linkError?"error":!links?"loading":lyricsFor(song,links)?"ready":"missing"}
           disabled={busy||data.state.doneIds.includes(song.id)}
           onDone={()=>{
             if(saving.current){setError("正在儲存其他操作，請稍後再按唱完了。");return}

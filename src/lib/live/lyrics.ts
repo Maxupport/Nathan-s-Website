@@ -6,3 +6,12 @@ export function safeLyricsUrl(value: unknown): string {
     return url.href;
   } catch { return ""; }
 }
+
+export function directLyricsUrl(value: unknown): string {
+  const safe = safeLyricsUrl(value);
+  if (!safe) return "";
+  const url = new URL(safe);
+  if (url.pathname === "/" || /(?:^|\/)(search|results?)(?:\/|$)/i.test(url.pathname)
+      || ["q", "keyword", "search_query"].some(key => url.searchParams.has(key))) return "";
+  return safe;
+}

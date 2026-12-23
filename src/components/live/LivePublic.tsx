@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { emptyServices, parseServices, serviceTopic, type ServiceLink } from "@/lib/live/services";
-import { safeLyricsUrl } from "@/lib/live/lyrics";
+import { directLyricsUrl } from "@/lib/live/lyrics";
 import {
   ArrowDown,
   ArrowUpRight,
@@ -89,7 +89,7 @@ function Setlist({ show }: { show: Show }) {
         <li key={`${item.song.id}-${index}`}>
           <span>{String(index + 1).padStart(2, "0")}</span>
           <div>
-            <strong>{safeLyricsUrl(item.song.lyricsUrl) ? <a href={safeLyricsUrl(item.song.lyricsUrl)} rel="noreferrer" aria-label={`${item.song.title}：開啟外部歌詞`}>{item.song.title} <ArrowUpRight size={14} aria-hidden="true" /></a> : item.song.title}</strong>
+            <strong>{directLyricsUrl(item.song.lyricsUrl) ? <a href={directLyricsUrl(item.song.lyricsUrl)} rel="noreferrer" aria-label={`${item.song.title}：開啟外部歌詞`}>{item.song.title} <ArrowUpRight size={14} aria-hidden="true" /></a> : item.song.title}</strong>
             <small>{item.song.artist}</small>
           </div>
           {item.song.showcase && <Sparkles size={15} aria-label="炫技歌曲" />}
