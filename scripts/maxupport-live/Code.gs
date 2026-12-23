@@ -875,6 +875,40 @@ function liveStageTag(book, rawSheet, row) {
   if (!header) rawSheet.getRange(1, 16).setValue("場次 ID");
   rawSheet.getRange(row, 16).setValue(active[0]);
 }
+function liveRecordSongs_(state, request) {
+  // A review can send the original setlist order. Never reorder surviving marks.
+  const kept = state.doneIds.filter(id => request.doneIds.includes(id));
+  const added = request.doneIds.filter(id => !kept.includes(id));
+  const now = Utilities.formatDate(new Date(), "Asia/Taipei", "yyyy-MM-dd HH:mm:ss");
+  const previous = state.sungTimes || [];
+  state.sungTimes = kept.map(id => previous[state.doneIds.indexOf(id)] || "")
+    .concat(added.map(() => now));
+  state.doneIds = kept.concat(added);
+}
+
+// Only the current show can change. Reconcile its trailing block under the write lock.
+function liveSyncSongs_(book, show, state) {
+  const sheet = book.getSheetByName("LIVE 實唱紀錄");
+  if (!sheet || sheet.getRange(1,10).getValue() !== "場次 ID") throw Error("請檢查 LIVE 實唱紀錄");
+  const last = sheet.getLastRow();
+  const keys = last > 1 ? sheet.getRange(2,10,last-1,1).getValues().flat() : [];
+  const start = keys.indexOf(show.id);
+  if (start >= 0 && keys.slice(start).some(id => id !== show.id)) throw Error("本場紀錄不在末端，請檢查排序");
+  const first = start < 0 ? last + 1 : start + 2;
+  const rows = state.doneIds.map((id, i) => {
+    const song = show.items.find(item => item.song.id === id).song;
+    const at = (state.sungTimes || [])[i] || "";
+    return [song.title, "第 " + show.sequence + " 場", show.location, show.date.slice(0,10),
+      i+1, at, song.artist || "", at ? "已登記" : "未記時", id, show.id]
+      .map(v => typeof v === "string" && /^\s*[=+@-]/.test(v) ? "'" + v : v);
+  });
+  while (rows.length < last - first + 1) rows.push(Array(10).fill(""));
+  if (!rows.length) return;
+  const extra = first + rows.length - 1 - sheet.getMaxRows();
+  if (extra > 0) sheet.insertRowsAfter(sheet.getMaxRows(), Math.max(100, extra));
+  sheet.getRange(first,1,rows.length,10).setValues(rows);
+}
+
 function liveStageOperation(request, book) {
   const shows = liveRows(book, "LIVE 演出資料", 3).filter(function (r) { return r[0]; }).map(function (r) { return JSON.parse(r[1]); });
   const show = request.showId ? shows.find(function (s) { return s.id === request.showId; }) : (shows.find(function (s) { return s.status === "current"; }) || shows.find(function (s) { return s.status === "next"; }) || shows[shows.length - 1]);
@@ -942,12 +976,16 @@ function liveStageOperation(request, book) {
     const ids = show.items.map(function (item) {return item.song.id;});
     if (show.status === "performed" || typeof request.songId !== "string" || (request.songId && ids.indexOf(request.songId)<0) || !Array.isArray(request.doneIds) || request.doneIds.some(function(id){return ids.indexOf(id)<0;}) || !request.overrides || typeof request.overrides !== "object" || Array.isArray(request.overrides)) return {ok:false};
     if(Object.keys(request.overrides).some(function(id){return ids.indexOf(id)<0 || liveSafeLyrics(request.overrides[id]) !== request.overrides[id] || !request.overrides[id];}))return {ok:false};
-    state.songId=request.songId; state.doneIds=request.doneIds; state.overrides=request.overrides;
+    if (new Set(request.doneIds).size !== request.doneIds.length) return {ok:false};
+    if (show.status === "current") liveRecordSongs_(state, request);
+    else state.doneIds=request.doneIds;
+    state.songId=request.songId; state.overrides=request.overrides;
   } else return {ok:false};
   let sheet = book.getSheetByName("LIVE 演出工作台");
   if(!sheet){sheet=book.insertSheet("LIVE 演出工作台");sheet.getRange(1,1,1,3).setValues([["場次 ID","工作台 JSON","更新時間"]]);sheet.setFrozenRows(1);}
   const row = [show.id,JSON.stringify(state),new Date().toISOString()];
   sheet.getRange(stateIndex < 0 ? sheet.getLastRow()+1 : stateIndex+2,1,1,3).setValues([row]);
+  if (show.status === "current" && request.action === "progress") liveSyncSongs_(book,show,state);
   return {ok:true,state:state,revision:liveStageHash(row)};
 }
 
@@ -996,6 +1034,11 @@ function liveShowAction(request, book) {
   });
   if(action==="start") {
     const state=index<0 ? {songId:show.items[0] ? show.items[0].song.id : "",doneIds:[],overrides:{},capturing:false} : JSON.parse(states[index][1]);
+    if (show.status === "next" && state.doneIds.length) {
+      state.rehearsalIds = state.doneIds;
+      state.doneIds = [];
+      state.sungTimes = [];
+    }
     state.capturing=true;
     sheet.getRange(index<0?sheet.getLastRow()+1:index+2,1,1,3).setValues([[show.id,JSON.stringify(state),new Date().toISOString()]]);
   }
