@@ -1,3 +1,4 @@
+import { youtubeId } from "./playback.ts";
 import { categories, type Song, type Show, type Submission } from "./model.ts";
 import { safeLyricsUrl } from "./lyrics.ts";
 
@@ -140,6 +141,11 @@ export function parseChanges(value: unknown): AdminChanges {
     }),
   };
 }
+// Eligibility is derived from the live library, never part of the saved show.
+function showJSON(shows: Show[]) {
+  return JSON.stringify(shows, (key, value) => key === "hasBacking" ? undefined : value);
+}
+
 export function changesSince(
   before: AdminState,
   after: Pick<AdminState, "songs" | "shows" | "submissions">,
@@ -169,7 +175,7 @@ export function changesSince(
       (s) => JSON.stringify(s) !== JSON.stringify(originals.get(s.id)),
     ),
     shows:
-      JSON.stringify(before.shows) === JSON.stringify(after.shows)
+      showJSON(before.shows) === showJSON(after.shows)
         ? null
         : after.shows,
     submissions: changes,
@@ -188,8 +194,8 @@ export function decodeAdmin(value: unknown): AdminState {
     closedShowIds: Array.isArray(result.closedShowIds) ? result.closedShowIds.filter((id): id is string => typeof id === "string") : [],
     songs: result.songs
       .filter((r) => Array.isArray(r) && r[0] && r[1])
-      .map((r) =>
-        parseSong({
+      .map((r) => ({
+        ...parseSong({
           id: String(r[0]),
           title: String(r[1]),
           artist: String(r[2] ?? ""),
@@ -201,7 +207,9 @@ export function decodeAdmin(value: unknown): AdminState {
           opener: r[6] === "是",
           ready: r[7] === "是",
         }),
-      ),
+        // Only approved Kala links in J count. K is a cover and T–V are candidates.
+        hasBacking: r[8] === "是" && String(r[9] ?? "").split(/\s+/).some(url => !!youtubeId(url)),
+      })),
     shows: result.shows.map(parseShow),
     submissions: result.submissions
       .filter((r) => Array.isArray(r) && r[0])

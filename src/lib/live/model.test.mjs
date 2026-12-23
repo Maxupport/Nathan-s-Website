@@ -181,3 +181,14 @@ test("absolute shortage uses flexible slots without duplicating a song",()=>{
  assert.equal(draft.items.filter(i=>i.slot==='機動').length,3);
  assert.equal(draft.items.at(-1).song.title,'晚安台灣')
 })
+
+test("automatic draw, recent and flexible refill, and closer all require backing",()=>{
+ const pool=demoSongs.map((s,i)=>({...s,hasBacking:i<8}));
+ const history=[{...show(demoSongs.map(song=>({song,slot:"機動"}))),status:"performed"}];
+ for(const mode of ["oldies","artist"]){
+   const items=drawShowDrafts(pool,history,mode,"薛之謙")[0].items;
+   assert.equal(items.length,8);
+   assert.ok(items.every(i=>i.song.hasBacking));
+   assert.ok(!generate(pool,mode,"薛之謙").some(i=>!i.song.hasBacking));
+ }
+});

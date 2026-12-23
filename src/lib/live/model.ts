@@ -15,6 +15,7 @@ export type Song = {
   era?: "" | "2010 年以前" | "2010 年起";
   lyricsUrl?: string;
   ready: boolean;
+  hasBacking?: boolean;
   showcase: boolean;
   serious: boolean;
   opener: boolean;
@@ -139,6 +140,7 @@ export const demoSongs: Song[] = seed.map(
     category,
     era: category === "老歌" ? "2010 年以前" : "",
     ready: true,
+    hasBacking: true,
     showcase: [0, 8, 12, 18, 24, 30].includes(index),
     serious: index % 3 === 0,
     opener: index % 5 === 0,
@@ -169,6 +171,10 @@ function fits(song: Song, slot: Slot, mode: Mode, artist: string) {
 }
 
 // Bipartite matching avoids falsely reporting shortages when topic and category overlap.
+export function drawable(song: Song) {
+  return song.ready && song.hasBacking === true;
+}
+
 export function generate(
   songs: Song[],
   mode: Mode,
@@ -176,10 +182,10 @@ export function generate(
   excluded: string[] = [],
   random = Math.random,
 ): Item[] {
-  const closer = songs.find((song) => song.ready && isClosingSong(song));
+  const closer = songs.find((song) => drawable(song) && isClosingSong(song));
   const closingIndex = slots.length - 1;
   const pool = songs
-    .filter((s) => s.ready && !isClosingSong(s) && !excluded.includes(s.id))
+    .filter((s) => drawable(s) && !isClosingSong(s) && !excluded.includes(s.id))
     .map((song) => ({ song, order: random() }))
     .sort((a, b) => a.order - b.order)
     .map((x) => x.song);
@@ -263,6 +269,7 @@ export function warnings(
   for (const item of show.items) {
     const current = songs.find((s) => s.id === item.song.id);
     if (!current?.ready) output.push(`「${item.song.title}」目前不可上場。`);
+    if (current && !current.hasBacking) output.push(`「${item.song.title}」缺正式伴奏，自動抽歌會略過。`);
     if (!fits(current ?? item.song, item.slot, show.mode, show.artist))
       output.push(`「${item.song.title}」不符合${item.slot}配置。`);
     if (excluded.includes(item.song.id) && !isClosingSong(item.song))
@@ -348,7 +355,7 @@ export function drawWithRefill(songs: Song[], shows: Show[], mode: Mode, artist:
   let items = generate(songs, mode, artist, [...blocked]);
   if (items.length === slots.length) return items;
 
-  const pool = songs.filter(s => s.ready && !isClosingSong(s)).sort((a,b)=>age(a)-age(b));
+  const pool = songs.filter(s => drawable(s) && !isClosingSong(s)).sort((a,b)=>age(a)-age(b));
   for (const candidate of pool) {
     if (!blocked.delete(candidate.id)) continue;
     const next = generate(songs, mode, artist, [...blocked]);

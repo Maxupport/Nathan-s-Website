@@ -20,9 +20,11 @@ test("video and lyric routing", () => {
     "",
   );
   const song = { title: "A&B", id: "other", artist: "C" };
-  assert.match(lyricsFor(song, {}), /q=A%26B$/);
+  assert.equal(lyricsFor(song, {}), "");
+  assert.equal(lyricsFor(song,{other:"https://mojimlyrics.com/search?mode=song&q=test"}),"");
+  assert.equal(lyricsFor({...song,id:"YT019"},{YT019:"https://www.kkbox.com/tw/tc/song/test"}),"https://www.kkbox.com/tw/tc/song/test");
   assert.equal(
-    lyricsFor(song, { other: "https://example.org/" }),
-    "https://example.org/",
+    lyricsFor(song, { other: "https://example.org/song/42" }),
+    "https://example.org/song/42",
   );
 });
