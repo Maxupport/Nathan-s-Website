@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, useEffectEvent } from "react";
+import { recordIssue } from "@/lib/live/stage-offline";
 import { youtubeId } from "@/lib/live/playback";
 
 type Video = {
@@ -148,8 +149,11 @@ export default function MusicDeck({
     if (!el || !id) return;
     let dead = false,
       p: Video | undefined;
-    const error = () => {
+    const began = performance.now();
+    const error = (event?: { data?: number }) => {
       if (!dead) {
+        clearTimeout(timer);
+        recordIssue("伴奏播放器", typeof event?.data === "number" ? "YT_" + event.data : "LOAD_TIMEOUT", performance.now() - began);
         playing.current = false;
         setReady("");
         setNotice("無法載入，請用備援連結。");

@@ -1,5 +1,6 @@
 "use client";
 
+import {logoutKey,snapshotKey} from "@/lib/live/stage-offline";
 import Link from "next/link";
 import {
   ArrowDown,
@@ -290,6 +291,10 @@ export default function LiveAdmin() {
               className="live-text-link"
               onClick={async () => {
                 await fetch("/api/live/auth/session", { method: "DELETE" });
+                try {
+                  sessionStorage.removeItem(snapshotKey);
+                  localStorage.setItem(logoutKey, String(Date.now()));
+                } catch { /* Storage may be disabled. */ }
                 location.replace("/live/admin");
               }}
             >

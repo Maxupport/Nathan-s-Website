@@ -1,0 +1,185 @@
+const { chromium } = await import(
+  process.env.PLAYWRIGHT_MODULE || "playwright"
+);
+import { createOwnerSession } from "../../src/lib/live/auth-core.ts";
+import assert from "node:assert/strict";
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_BIN,
+});
+const ctx = await browser.newContext({
+  viewport: { width: 1180, height: 730 },
+  hasTouch: true,
+});
+const url = "http://127.0.0.1:43917";
+const page = await ctx.newPage();
+page.setDefaultTimeout(10000);
+page.on("pageerror", (e) => console.log("pageerror", e.message.slice(0, 150)));
+const songs = [
+  "小雨",
+  "星空",
+  "湖水",
+  "海岸",
+  "白雲",
+  "山丘",
+  "月光",
+  "晴天",
+  "大河",
+  "清晨",
+  "風景",
+  "晚安",
+].map((title, i) => ({
+  id: "s" + i,
+  title,
+  artist: "測試",
+  urls: [],
+  backingRevision: "-",
+}));
+const show = {
+  songs,
+  sequence: 5,
+  status: "current",
+  location: "測試場",
+  date: "2026-12-28T16:00",
+  id: "qa-show",
+};
+let state = { doneIds: [], songId: "s0", overrides: {}, capturing: true },
+  revision = 1,
+  puts = 0,
+  delay = 0,
+  conflict = false,
+  expired = false;
+await ctx.addCookies([
+  {
+    name: "maxupport_live_session",
+    value: createOwnerSession("isolated-test-only-stage-local-123456789"),
+    url,
+  },
+]);
+await ctx.route("**/*", async (route) => {
+  const req = route.request(),
+    u = new URL(req.url());
+  if (u.origin !== url) return route.abort();
+  if (!u.pathname.startsWith("/api/")) return route.continue();
+  if (u.pathname.endsWith("/lyrics"))
+    return route.fulfill({
+      json: { s0: "https://example.org/song/1", s99: "secret" },
+    });
+  if (u.pathname !== "/api/live/admin/stage") return route.abort();
+  if (expired) return route.fulfill({ status: 401, body: "" });
+  if (req.method() === "PUT") {
+    const body = req.postDataJSON();
+    puts++;
+    if (conflict) {
+      conflict = false;
+      state.doneIds.push("s8");
+      revision++;
+      return route.fulfill({ status: 409, json: { error: "conflict" } });
+    }
+    if (delay) await new Promise((r) => setTimeout(r, delay));
+    assert.equal(body.revision, String(revision));
+    assert.equal(body.showId, show.id);
+    state = { ...state, doneIds: body.doneIds, songId: body.songId };
+    revision++;
+    return route.fulfill({
+      json: { ok: true, state, revision: String(revision) },
+    });
+  }
+  return route.fulfill({
+    json: {
+      ok: true,
+      shows: [show],
+      show,
+      state,
+      revision: String(revision),
+      serverTime: new Date().toISOString(),
+      captureShowId: show.id,
+      messages: [],
+    },
+  });
+});
+const click = (name) => page.getByRole("button", { name, exact: true }).click();
+const title = (s) =>
+  page
+    .getByRole("button", { name: new RegExp(s) })
+    .first()
+    .click();
+const see = (t) =>
+  page
+    .getByText(t, { exact: false })
+    .filter({ visible: true })
+    .first()
+    .waitFor();
+try {
+  await page.goto(url + "/live/stage?show=qa-show", {
+    waitUntil: "domcontentloaded",
+    timeout: 60000,
+  });
+  await see("本分頁已備妥離線歌單");
+  assert.ok(
+    !(
+      await page.evaluate(() => sessionStorage.getItem("live-stage:tab:v1"))
+    ).includes("secret"),
+  );
+  console.log("ready");
+
+  await ctx.setOffline(true);
+  await see("可選歌、記錄已唱");
+  await click("唱完了");
+  await see("1 筆待同步");
+  await title("星空");
+  await click("唱完了");
+  await see("2 筆待同步");
+  assert.equal(puts, 0);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await see("第 5 場 · 已唱 2/12");
+  await title("湖水");
+  await click("唱完了");
+  await see("3 筆待同步");
+  await click("取消已唱");
+  await see("4 筆待同步");
+  console.log("offline including reload and undo OK");
+
+  await ctx.setOffline(false);
+  await see("歌曲進度已同步");
+  assert.deepEqual(state.doneIds, ["s0", "s1"]);
+  assert.equal(puts, 1);
+  console.log("resume OK");
+  delay = 5500;
+  await title("白雲");
+  await click("唱完了");
+  await see("1 筆待同步");
+  await see("緩慢");
+  await title("山丘");
+  await click("唱完了");
+  await see("2 筆待同步");
+  delay = 0;
+  await page.getByText("歌曲進度已同步").waitFor({ timeout: 16000 });
+  assert.deepEqual(state.doneIds, ["s0", "s1", "s4", "s5"]);
+  console.log("slow simultaneous changes OK");
+  conflict = true;
+  await title("月光");
+  await click("唱完了");
+  await see("conflict");
+  await click("立即更新");
+  await see("歌曲進度已同步");
+  assert.deepEqual(state.doneIds, ["s0", "s1", "s4", "s5", "s8", "s6"]);
+  await title("風景");
+  await click("唱完了");
+  await see("歌曲進度已同步");
+  await title("連線紀錄");
+  await see("409");
+  await see("OFFLINE");
+  await see("SLOW");
+  console.log("conflict and diagnostic codes OK", puts);
+  await click("關閉");
+  expired = true;
+  await click("立即更新");
+  await see("登入已過期");
+  assert.equal(
+    await page.evaluate(() => sessionStorage.getItem("live-stage:tab:v1")),
+    null,
+  );
+  console.log("expired session clears tab backup OK");
+} finally {
+  await browser.close();
+}
