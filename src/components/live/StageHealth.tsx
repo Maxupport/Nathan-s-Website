@@ -31,17 +31,17 @@ export async function requestStage(
     if (response.status === 401)
       throw new Error("登入已過期，請回管理後台重新登入。");
     const result = await response.json();
+    if (!response.ok || result?.ok === false) {
+      code ||= "REJECTED";
+      throw new Error(result?.error || "雲端未確認操作，請稍後重試。");
+    }
     if (
       !result ||
       typeof result !== "object" ||
-      (operation !== "歌詞網址" && result.ok !== true && result.ok !== false)
+      (operation !== "歌詞網址" && result.ok !== true)
     ) {
       code = "INVALID_RESPONSE";
       throw new Error("伺服器回覆不完整，請稍後重試。");
-    }
-    if (!response.ok || result?.ok === false) {
-      code ||= "REJECTED";
-      throw new Error(result.error || "雲端未確認操作，請稍後重試。");
     }
     report?.(performance.now() - start >= 5000 ? "緩慢" : "正常");
     return result;
