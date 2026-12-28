@@ -31,7 +31,7 @@ const songs = [
   id: "s" + i,
   title,
   artist: "測試",
-  urls: [],
+  urls: i < 2 ? ["https://youtu.be/qaTrack000" + i] : [],
   backingRevision: "-",
 }));
 const show = {
@@ -62,7 +62,11 @@ await ctx.route("**/*", async (route) => {
   if (!u.pathname.startsWith("/api/")) return route.continue();
   if (u.pathname.endsWith("/lyrics"))
     return route.fulfill({
-      json: { s0: "https://example.org/song/1", s99: "secret" },
+      json: {
+        s0: "https://www.kkbox.com/tw/tc/song/qa0",
+        s1: "https://www.kkbox.com/tw/tc/song/qa1",
+        s99: "secret",
+      },
     });
   if (u.pathname !== "/api/live/admin/stage") return route.abort();
   if (expired) return route.fulfill({ status: 401, body: "" });
@@ -109,6 +113,30 @@ const see = (t) =>
     .filter({ visible: true })
     .first()
     .waitFor();
+// No external video or lyrics requests. Track both new tabs and reused tabs.
+await page.addInitScript(() => {
+  window.lyricVisits = [];
+  window.open = (href) => {
+    window.lyricVisits.push(href);
+    return {
+      closed: false,
+      location: { set href(next) { window.lyricVisits.push(next); } },
+      focus() {},
+    };
+  };
+  window.YT = {
+    Player: class {
+      constructor(target, { videoId, events }) {
+        target.dataset.track = videoId;
+        target.textContent = videoId;
+        this.playVideo = () => { target.dataset.playing = "true"; };
+        queueMicrotask(events.onReady);
+      }
+      pauseVideo() {}
+      destroy() {}
+    },
+  };
+});
 try {
   await page.goto(url + "/live/stage?show=qa-show", {
     waitUntil: "domcontentloaded",
@@ -120,7 +148,30 @@ try {
       await page.evaluate(() => sessionStorage.getItem("live-stage:tab:v1"))
     ).includes("secret"),
   );
-  console.log("ready");
+  await see("開歌詞 ↗");
+  const visits = () => page.evaluate(() => window.lyricVisits);
+  const deck = page.locator(".stage-music");
+  await page.getByRole("button", { name: /星空/ }).tap();
+  await deck.getByText("星空 · 測試").waitFor();
+  await deck.locator('[data-track="qaTrack0001"]').waitFor();
+  assert.deepEqual(await visits(), []);
+  await click("播放伴奏");
+  await deck.locator('[data-playing="true"]').waitFor();
+  assert.deepEqual(await visits(), []);
+  await click("開歌詞 ↗");
+  const firstVisit = ["https://www.kkbox.com/tw/tc/song/qa1"];
+  assert.deepEqual(await visits(), firstVisit);
+  await title("湖水");
+  await see("尚缺歌詞連結");
+  await title("小雨");
+  await deck.locator('[data-track="qaTrack0000"]').waitFor();
+  assert.deepEqual(await visits(), firstVisit);
+  assert.equal(puts, 0);
+  await click("開歌詞 ↗");
+  const manualVisits = [...firstVisit, "https://www.kkbox.com/tw/tc/song/qa0"];
+  assert.deepEqual(await visits(), manualVisits);
+  assert.equal(page.url(), url + "/live/stage?show=qa-show");
+  console.log("tap selects player only, lyrics open on demand OK");
 
   await ctx.setOffline(true);
   await see("可選歌、記錄已唱");
@@ -130,6 +181,7 @@ try {
   await click("唱完了");
   await see("2 筆待同步");
   assert.equal(puts, 0);
+  assert.deepEqual(await visits(), manualVisits);
   await page.reload({ waitUntil: "domcontentloaded" });
   await see("第 5 場 · 已唱 2/12");
   await title("湖水");

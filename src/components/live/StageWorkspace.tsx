@@ -131,7 +131,6 @@ export default function StageWorkspace({initialShowId}:{initialShowId:string}){
   const [links,setLinks]=useState<Record<string,string>|null>(null);
   const [linkError,setLinkError]=useState(false);
   const [retryLinks,setRetryLinks]=useState(0);
-  const [autoLyrics,setAutoLyrics]=useState(true);
   useEffect(()=>{
     if(!data||blocked.current)return;
     try{remember(data,links);setCached(data.show.status!=="performed"&&!localError)}
@@ -152,11 +151,12 @@ export default function StageWorkspace({initialShowId}:{initialShowId:string}){
     window.addEventListener("online",retry);
     return()=>window.removeEventListener("online",retry);
   },[linkError]);
-  function openLyrics(track:NonNullable<typeof song>,focus:boolean){
-    if(!navigator.onLine){if(focus)setError("歌詞頁需要網路連線。");return}
-    if(linkError&&focus){setLinkError(false);setRetryLinks(n=>n+1);return}
+  function openLyrics(){
+    if(!song)return;
+    if(!navigator.onLine){setError("歌詞頁需要網路連線。");return}
+    if(linkError){setLinkError(false);setRetryLinks(n=>n+1);return}
     if(!links)return;
-    const url=lyricsFor(track,links);
+    const url=lyricsFor(song,links);
     if(!url)return;
     if(!["mojimlyrics.com","www.mojimlyrics.com","www.kkbox.com","www.mulanci.org","music-tw.line.me","paroles2chansons.lemonde.fr"].includes(new URL(url).hostname)){
       window.open(url,"_blank","noopener,noreferrer");
@@ -165,7 +165,7 @@ export default function StageWorkspace({initialShowId}:{initialShowId:string}){
     try{
       if(tab.current&&!tab.current.closed){
         tab.current.location.href=url;
-        if(focus)tab.current.focus()
+        tab.current.focus()
       }else{
         tab.current=window.open(url,"MaxLiveLyrics");
         if(!tab.current)setError("請允許彈出式視窗，再按開歌詞。")
@@ -262,7 +262,7 @@ export default function StageWorkspace({initialShowId}:{initialShowId:string}){
     <div className="live-performance-columns">
       <section className={'live-performance-panel '+(mobileTab==="songs"?'mobile-active':'')} aria-label="歌單與伴奏"><h2>歌單與伴奏 <small>{data.state.doneIds.length}/{data.show.songs.length} 已唱</small></h2>
         {modern&&song?<MusicDeck key={data.show.id} track={song.id} title={song.title+" · "+song.artist}
-          url={accompaniment(song.id,song.urls)} onLyrics={()=>openLyrics(song,true)}
+          url={accompaniment(song.id,song.urls)} onLyrics={openLyrics}
           lyricState={linkError?"error":!links?"loading":lyricsFor(song,links)?"ready":"missing"}
           disabled={transition||data.state.doneIds.includes(song.id)}
           onDone={()=>{
@@ -270,13 +270,10 @@ export default function StageWorkspace({initialShowId}:{initialShowId:string}){
             songScroll.current?.scrollIntoView({block:"start"})
           }}/>:<p>直接點選任一首；未唱排前面，已唱自動移到最後。</p>}
         {missing.length>0&&<details className="live-performance-warning"><summary>{missing.length} 首缺少伴奏網址，請演出前補齊</summary><p>{missing.map(s=>s.title).join('、')}</p></details>}
-        {song&&<div className={"live-performance-current"+(controlsOpen?"":" is-compact")}>{!modern&&<><span>目前歌曲</span><h3>{song.title}</h3><p>{song.artist}</p>{accompaniment(song.id,song.urls)?<a className="live-button" href={accompaniment(song.id,song.urls)} target="_blank" rel="noopener noreferrer">開啟本首伴奏 ↗</a>:<p>尚未設定伴奏，不會自動開啟演唱版影片。</p>}<button disabled={transition||locked||data.state.doneIds.includes(song.id)} onClick={()=>mark(song.id,true)}>{data.state.doneIds.includes(song.id)?"✓ 本首已唱":"標記本首已唱"}</button></>}{modern&&<label><input type="checkbox" checked={autoLyrics} onChange={e=>setAutoLyrics(e.target.checked)}/> 選歌時更新歌詞分頁</label>}<button aria-expanded={controlsOpen} onClick={()=>setControlsOpen(v=>!v)}>{controlsOpen?"收起歌曲控制與編輯":"展開歌曲控制與編輯"}</button>{controlsOpen&&<div className="live-performance-edit-controls"><div className="live-performance-song-nav">{data.state.doneIds.includes(song.id)&&<button disabled={transition||locked} onClick={()=>mark(song.id,false)}>取消本首已唱標記</button>}</div><details><summary>選擇／補充本首伴奏</summary>{song.urls.length>1&&<label>已收錄版本<select aria-label="選擇伴奏版本" disabled={protectedAction||locked} value={data.state.overrides[song.id]||song.urls[0]} onChange={e=>void chooseVersion(song.id,e.target.value)}>{[...new Set([...song.urls,...(data.state.overrides[song.id]?[data.state.overrides[song.id]]:[])])].map((u,i)=><option key={u} value={u}>版本 {i+1}：{u}</option>)}</select></label>}<label>新增至歌庫的 HTTPS 伴奏網址<input type="url" aria-label="新增伴奏網址" maxLength={2000} placeholder="https://…" value={urlDraft} disabled={busy||locked} onChange={e=>{setUrlDraft(e.target.value);urlDrafts.current[data.show.id+":"+song.id]=e.target.value;}}/></label><button disabled={protectedAction||locked||!stageUrl(urlDraft)} onClick={()=>void saveBacking()}>儲存伴奏至歌曲主資料</button><p>新增網址會存回歌曲主資料並優先使用，保留已收錄版本；切換版本只影響本場。公開歌單與歌詞連結不變。</p></details></div>}</div>}
+        {song&&<div className={"live-performance-current"+(controlsOpen?"":" is-compact")}>{!modern&&<><span>目前歌曲</span><h3>{song.title}</h3><p>{song.artist}</p>{accompaniment(song.id,song.urls)?<a className="live-button" href={accompaniment(song.id,song.urls)} target="_blank" rel="noopener noreferrer">開啟本首伴奏 ↗</a>:<p>尚未設定伴奏，不會自動開啟演唱版影片。</p>}<button disabled={transition||locked||data.state.doneIds.includes(song.id)} onClick={()=>mark(song.id,true)}>{data.state.doneIds.includes(song.id)?"✓ 本首已唱":"標記本首已唱"}</button></>}<button aria-expanded={controlsOpen} onClick={()=>setControlsOpen(v=>!v)}>{controlsOpen?"收起歌曲控制與編輯":"展開歌曲控制與編輯"}</button>{controlsOpen&&<div className="live-performance-edit-controls"><div className="live-performance-song-nav">{data.state.doneIds.includes(song.id)&&<button disabled={transition||locked} onClick={()=>mark(song.id,false)}>取消本首已唱標記</button>}</div><details><summary>選擇／補充本首伴奏</summary>{song.urls.length>1&&<label>已收錄版本<select aria-label="選擇伴奏版本" disabled={protectedAction||locked} value={data.state.overrides[song.id]||song.urls[0]} onChange={e=>void chooseVersion(song.id,e.target.value)}>{[...new Set([...song.urls,...(data.state.overrides[song.id]?[data.state.overrides[song.id]]:[])])].map((u,i)=><option key={u} value={u}>版本 {i+1}：{u}</option>)}</select></label>}<label>新增至歌庫的 HTTPS 伴奏網址<input type="url" aria-label="新增伴奏網址" maxLength={2000} placeholder="https://…" value={urlDraft} disabled={busy||locked} onChange={e=>{setUrlDraft(e.target.value);urlDrafts.current[data.show.id+":"+song.id]=e.target.value;}}/></label><button disabled={protectedAction||locked||!stageUrl(urlDraft)} onClick={()=>void saveBacking()}>儲存伴奏至歌曲主資料</button><p>新增網址會存回歌曲主資料並優先使用，保留已收錄版本；切換版本只影響本場。公開歌單與歌詞連結不變。</p></details></div>}</div>}
         <div className="live-performance-song-list" ref={songScroll} onScroll={()=>{try{sessionStorage.setItem('live-performance-view-'+data.show.id,JSON.stringify({scope,filter,selected,scroll:songScroll.current?.scrollTop||0}));}catch{}}}><ol aria-label="自由選歌，不必依曲序">{stageSongOrder(data.show.songs,data.state.doneIds).map((s)=><li key={s.id} className={song?.id===s.id?'current':''}><button disabled={locked} onClick={()=>{
           selectSong(s.id);
-          if(modern){
-            if(songScroll.current?.parentElement)songScroll.current.parentElement.scrollTop=0;
-            if(autoLyrics)openLyrics(s,false)
-          }
+          if(modern&&songScroll.current?.parentElement)songScroll.current.parentElement.scrollTop=0;
         }}><span><strong>{s.title}</strong><small>{s.artist} · {data.state.doneIds.includes(s.id)?"已唱":song?.id===s.id?"目前歌曲":"尚未演唱"}</small></span></button>{modern&&accompaniment(s.id,s.urls)?null:accompaniment(s.id,s.urls)?<a href={accompaniment(s.id,s.urls)} target="_blank" rel="noopener noreferrer" aria-label={`${s.title}伴奏`}>伴奏 ↗</a>:<span>缺伴奏</span>}</li>)}</ol></div>
       </section>
       <section className={'live-performance-panel '+(mobileTab==="messages"?'mobile-active':'')} aria-label="觀眾留言卡片"><h2>觀眾留言 <small>{queue.length} 則</small></h2><div className="live-performance-filters"><label>留言來源<select value={scope} onChange={e=>{setScope(e.target.value);setSelected("");}}><option value="current">本場留言</option><option value="history">歷史／場外留言</option></select></label><label>處理狀態<select value={filter} onChange={e=>{setFilter(e.target.value);setSelected("");}}><option value="pending">待處理／稍後再看</option><option value="followup">演出後聯絡</option><option value="answered">已致謝／現場已回答</option><option value="all">全部狀態</option></select></label><label>留言分類<select value={topic} onChange={e=>{setTopic(e.target.value);setSelected("");}}>{['全部','點歌','人生職涯','聲音優化','創業想法','保險評估','跟我說話','聯絡'].map(t=><option key={t}>{t}</option>)}</select></label></div>
