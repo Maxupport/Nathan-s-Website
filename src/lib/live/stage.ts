@@ -7,7 +7,7 @@ export function stageSongOrder<T extends {id:string}>(songs:readonly T[],doneIds
   const done=new Set(doneIds);
   return [...songs.filter(s=>!done.has(s.id)),...songs.filter(s=>done.has(s.id))];
 }
-export type StageData = {shows:{id:string;sequence:number;status:string}[]; show:{id:string;sequence:number;date:string;location:string;status:string; songs:StageSong[]}; state:{songId:string;doneIds:string[];overrides:Record<string,string>;capturing:boolean}; revision:string; captureShowId:string; messages:StageMessage[]; serverTime:string};
+export type StageData = {shows:{id:string;sequence:number;status:string}[]; show:{theme?:import("./modules.ts").Theme;id:string;sequence:number;date:string;location:string;status:string; songs:StageSong[]}; state:{songId:string;doneIds:string[];overrides:Record<string,string>;capturing:boolean}; revision:string; captureShowId:string; messages:StageMessage[]; serverTime:string};
 export function stageUrl(value: unknown): string {
   if(typeof value!=="string" || value.length>2000)return "";
   try{const u=new URL(value.trim());return u.protocol==="https:"&&!u.username&&!u.password?u.href:"";}catch{return "";}

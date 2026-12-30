@@ -13,6 +13,7 @@ export async function GET() {
     if (result.ok !== true || !Array.isArray(result.shows)) throw new Error();
     // Reconstruct each allowed field, discarding unknown Sheet JSON properties.
     const shows = result.shows.map(parseShow).filter(s => s.status !== "draft");
+    for (const show of shows) delete show.requestIds;
     const previous = shows.filter(s => s.status === "performed").sort((a,b)=>b.sequence-a.sequence)[0];
     if(previous){
       try {

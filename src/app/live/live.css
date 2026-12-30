@@ -2293,7 +2293,7 @@
 .live-performance button,.live-performance select,.live-performance input { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fffdf7; font: inherit; color: var(--ink); }
 .live-performance button { cursor: pointer; }
 .live-performance button:disabled { opacity: .5; cursor: default; }
-.live-performance .live-button { background: var(--green); color: white; }
+.live-performance .live-button:not(.secondary) { background: var(--green); color: white; }
 .live-performance-status { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 14px; }
 .live-performance-status [role="alert"] { color: #963b2c; font-weight: bold; }
 .live-performance-columns { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 20px; min-height: 0; flex: 1; }
@@ -2438,3 +2438,36 @@ dialog.sung-review .sung-choices label {display:flex;align-items:center;gap:12px
 dialog.sung-review .sung-choices input {width:24px;height:24px;flex:none;accent-color:#315f42}
 dialog.sung-review footer {display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
 dialog.sung-review [role=alert] {color:#913522}
+
+.live-performance-status .stage-health { font-weight:700; min-height:44px; font-variant-numeric:tabular-nums; }
+.stage-log { position:fixed; inset:0; margin:auto; background:#faf9f1; color:#193944; width:min(620px,94vw); max-height:80dvh; padding:20px; border:0; border-radius:16px; overflow:auto; }
+.stage-log::backdrop { background:#102b3ba8; }
+.stage-log button { float:right; }
+.stage-log p { margin:12px 0; }
+.stage-log table { width:100%; text-align:left; font-variant-numeric:tabular-nums; }
+.stage-log td,.stage-log th { padding:6px 3px; border-bottom:1px solid #ccd7ce; }
+
+/* Private module and stage controls */
+.live-admin .module-filters,.live-admin .module-tags,.live-admin .module-lookup,.live-performance .live-clock>div{
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-block:12px;
+}
+.live-admin .module-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr))}
+.live-admin .module-filters button,.live-admin .module-tags label,.live-admin .module-lookup button{
+  border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:transparent;color:inherit;text-align:left;min-height:46px;
+}
+.live-admin .module-filters button[aria-pressed=true]{color:white;background:#21563f}
+.live-admin .module-admin summary{padding:14px 0;cursor:pointer;overflow-wrap:anywhere}
+.live-admin .module-admin details{border-bottom:1px solid var(--line)}
+.live-admin .module-admin small{display:block;margin-top:4px}
+.live-admin .module-tags label{display:inline-flex;align-items:center;gap:8px}
+.live-admin .module-tags input[type=checkbox]{min-height:22px;width:22px;height:22px;accent-color:#21563f}
+.live-admin .module-lookup input{flex:1 1 180px;min-width:0}
+.live-admin .module-mode{display:flex;align-items:center;gap:14px;margin-block:12px;flex-wrap:wrap}
+.live-admin .module-mode select{max-width:100%;width:auto}
+.live-performance .live-clock{background:#e7f1e5;border-radius:12px;padding:6px 10px;margin:0 0 8px;font-size:15px}
+.live-performance .live-clock>div{margin:0;justify-content:space-between;gap:4px}
+.live-performance .live-clock button{min-height:44px;font-size:15px;padding:5px 9px;background:#fafbf6;color:#12483a;border:1px solid #b8cebc}
+.live-performance .live-clock strong{font-variant-numeric:tabular-nums}
+.live-performance .live-clock .due{color:#a44223;font-weight:bold}
+.live-performance .live-clock section{padding:8px 4px}
+.live-performance .live-clock p{font-size:18px;line-height:1.6;margin-bottom:8px}

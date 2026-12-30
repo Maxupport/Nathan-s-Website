@@ -121,13 +121,14 @@ function doPost(e) {
         liveAdminOperation(request, SpreadsheetApp.openById(spreadsheetId)),
       );
     if (
-      ["showAction", "closeoutSave", "closeoutPhoto", "stageSave", "servicesSave", "adminSave", "notificationClaim", "notificationResult", "unsubscribe", "subscriptionPreference"].indexOf(
+      ["sendReplay", "showAction", "closeoutSave", "closeoutPhoto", "stageSave", "servicesSave", "adminSave", "notificationClaim", "notificationResult", "unsubscribe", "subscriptionPreference"].indexOf(
         request.operation,
       ) !== -1
     ) {
       lock = LockService.getScriptLock();
       if (!lock.tryLock(5000)) return output({ ok: false });
       const book = SpreadsheetApp.openById(spreadsheetId);
+      if (request.operation === "sendReplay") return output(liveReplay(request,book));
       if (request.operation === "showAction") return output(liveShowAction(request, book));
       if (["closeoutSave", "closeoutPhoto"].indexOf(request.operation) !== -1) return output(liveCloseoutOperation(request, book));
       if (request.operation === "stageSave") return output(liveStageOperation(request, book));
@@ -257,14 +258,16 @@ function liveRows(book, name, columns) {
   if (!sheet || sheet.getLastRow() < 2) return [];
   return sheet.getRange(2, 1, sheet.getLastRow() - 1, columns).getValues();
 }
-function liveRevision(songs, shows) {
+function liveRevision(songs, shows, book) {
   return Utilities.computeDigest(
     Utilities.DigestAlgorithm.SHA_256,
     JSON.stringify([
       songs.map(function (r) {
-        return r.slice(0, 8).concat([r[17] || "", r[18] || ""]);
+        return r.slice(0, 10).concat([r[17] || "", r[18] || ""]);
       }),
       shows,
+      liveRows(book,"LIVE 歌單模組",10),
+      liveRows(book,"LIVE 點歌進度",5),
     ]),
     Utilities.Charset.UTF_8,
   )
@@ -303,6 +306,7 @@ function liveAdminOperation(request, book) {
             }),
             status: s.status,
             mode: s.mode,
+            theme: s.theme,
             artist: s.artist,
             overrideWarnings: [],
           };
@@ -313,11 +317,14 @@ function liveAdminOperation(request, book) {
   if (!songSheet || songSheet.getRange(1, 1).getValue() !== "歌曲 ID")
     return { ok: false };
   const songs = liveRows(book, "歌曲主資料", 19);
-  const revision = liveRevision(songs, showRows);
+  const revision = liveRevision(songs, showRows, book);
   if (request.operation === "adminRead")
     return {
       ok: true,
       songs: songs,
+      legacySung: liveRows(book,"LIVE 實唱紀錄",10).filter(r=>r[8]&&r[9]).map(r=>[r[9],r[8]]),
+      modules: book.getSheetByName("LIVE 歌單模組") ? liveRows(book,"LIVE 歌單模組",10) : null,
+      practice: liveRows(book,"LIVE 點歌進度",5),
       closedShowIds: liveRows(book,"LIVE 演出結案紀錄",13).filter(function(r){return r[9]==="已結案";}).map(function(r){return r[0];}),
       shows: shows,
       submissions: liveRows(book, "互動原始紀錄", 15),
@@ -377,13 +384,28 @@ function liveAdminOperation(request, book) {
     changes.submissions.some(function (c) {
       return (
         !rawById[c.id] ||
-        ["status", "anonymize", "delete"].indexOf(c.action) === -1 ||
+        ["status", "anonymize", "delete", "practice"].indexOf(c.action) === -1 ||
         (c.action === "status" &&
           ["待處理", "處理中", "已完成"].indexOf(c.status) === -1)
       );
     })
   )
     return { ok: false, conflict: true };
+  const tags=changes.tags || [];
+  const matrix=liveRows(book,"LIVE 歌單模組",10);
+  const practice=liveRows(book,"LIVE 點歌進度",5);
+  const catalog=songs.map(r=>r[0]).concat(changes.songs.map(s=>s.id));
+  if(tags.length && (!book.getSheetByName("LIVE 歌單模組") || tags.some(t=>
+    !catalog.includes(t.id) || !Array.isArray(t.flags) || t.flags.length!==7 || t.flags.some(v=>typeof v!=="boolean")
+  )))return {ok:false,error:"模組表未就緒，請重新載入。"};
+  for(const c of changes.submissions.filter(c=>c.action==="practice")){
+    const source=raw[rawById[c.id]-2], p=c.practice;
+    const old=practice.find(r=>r[0]===c.id);
+    if(!p || source[2]!=="點歌" || source[4]==="已匿名" || (old && old[4]) ||
+      (p.songId && !catalog.includes(p.songId)) || (p.ready&&!p.songId) ||
+      (p.video && liveSafeLyrics(p.video)!==p.video))
+      return {ok:false,error:"請檢查點歌進度、對應歌曲及 HTTPS 影片連結。"};
+  }
   function cell(value) {
     const text = String(value || "");
     return /^[\s]*[=+@\-]/.test(text) ? "'" + text : text;
@@ -416,6 +438,34 @@ function liveAdminOperation(request, book) {
       if (Object.prototype.hasOwnProperty.call(s, "lyricsUrl")) songSheet.getRange(index + 2, 19).setValue(liveSafeLyrics(s.lyricsUrl));
     }
   });
+  if(tags.length){
+    const sheet=book.getSheetByName("LIVE 歌單模組");
+    for(const t of tags){
+      const index=matrix.findIndex(r=>r[0]===t.id);
+      if(index>=0)sheet.getRange(index+2,4,1,7).setValues([t.flags]);
+      else {
+        const match=changes.songs.find(s=>s.id===t.id);
+        const src=songs.find(r=>r[0]===t.id);
+        const row=sheet.getLastRow()+1;
+        sheet.getRange(row,1,1,10).setValues([[cell(t.id),cell(match?match.title:src[1]),cell(match?match.artist:src[2])].concat(t.flags)]);
+      }
+    }
+  }
+  for(const c of changes.submissions){
+    let sheet=book.getSheetByName("LIVE 點歌進度");
+    const index=practice.findIndex(r=>r[0]===c.id);
+    if(c.action==="delete" || c.action==="anonymize"){
+      if(index>=0)sheet.getRange(index+2,1,1,5).clearContent();
+    }else if(c.action==="practice"){
+      if(!sheet){
+        sheet=book.insertSheet("LIVE 點歌進度");
+        sheet.getRange(1,1,1,5).setValues([["提交 ID","歌曲 ID","已練好","演出影片連結","影片通知"]]);
+        sheet.setFrozenRows(1);
+      }
+      const p=c.practice;
+      sheet.getRange(index<0?sheet.getLastRow()+1:index+2,1,1,5).setValues([[cell(c.id),cell(p.songId),p.ready,p.video,""]]);
+    }
+  }
   if (changes.shows !== null) {
     let sheet = book.getSheetByName("LIVE 演出資料");
     if (!sheet) {
@@ -428,7 +478,11 @@ function liveAdminOperation(request, book) {
     const values = changes.shows.map(function (s) {
       return [cell(s.id), JSON.stringify(s), new Date().toISOString()];
     });
-    if (values.length) sheet.getRange(2, 1, values.length, 3).setValues(values);
+    // Do not refresh timestamps or reserialize untouched historical performances.
+    values.forEach(function (row,i) {
+      if(showRows[i] && showRows[i][0]===row[0] && liveStable(JSON.parse(showRows[i][1]))===liveStable(changes.shows[i]))return;
+      sheet.getRange(i+2,1,1,3).setValues([row]);
+    });
     if (sheet.getLastRow() > values.length + 1)
       sheet
         .getRange(
@@ -507,13 +561,14 @@ function liveAdminOperation(request, book) {
         });
   }
   SpreadsheetApp.flush();
-  liveUpdateSongCounts(book);
+  if (changes.shows !== null || changes.songs.length || changes.submissions.some(c=>c.action==="delete"))
+    liveUpdateSongCounts(book);
   return {
     ok: true,
     shows: changes.shows,
     revision: liveRevision(
       liveRows(book, "歌曲主資料", 19),
-      liveRows(book, "LIVE 演出資料", 3),
+      liveRows(book, "LIVE 演出資料", 3), book,
     ),
   };
 }
@@ -666,6 +721,10 @@ function liveNotificationOperation(request, book) {
         .setValue(
           request.status === "已寄送" ? "Email 已寄送" : request.status,
         );
+    if (rows[index][1] === "replay") {
+      const i=liveRows(book,"LIVE 點歌進度",5).findIndex(r=>r[0]===rows[index][2]);
+      if(i>=0)book.getSheetByName("LIVE 點歌進度").getRange(i+2,5).setValue(request.status);
+    }
     if (rows[index][1] === "announcement") {
       const subscriber = liveRows(book, "LIVE 演出訂閱", 7).find(function (r) { return r[0] === rows[index][2]; });
       if (subscriber && subscriber[1]) raw.forEach(function (r, i) {
@@ -713,6 +772,18 @@ function liveNotificationOperation(request, book) {
       submission[2] +
       "互動。\n請登入 Maxupport LIVE 管理端閱讀與處理。\n提交 ID：" +
       submission[0];
+  if (row[1] === "replay") {
+    const receipt=liveReplayData(book,row[2],row[3]);
+    if(!receipt || liveStageHash([receipt.url,receipt.address])!==row[8]){
+      queue.getRange(index+2,5).setValue("已取消");
+      const i=liveRows(book,"LIVE 點歌進度",5).findIndex(r=>r[0]===row[2]);
+      if(i>=0)book.getSheetByName("LIVE 點歌進度").getRange(i+2,5).setValue("已取消，請核對");
+      return {ok:true,mail:null};
+    }
+    to=receipt.address;
+    subject="[Maxupport LIVE] 你點的歌唱好了";
+    body="謝謝你點了〈"+submission[7]+"〉，這是第 "+receipt.sequence+" 場的演出影片。\n"+receipt.url+"\n\n謝謝你來聽歌！\n街頭擺渡人 Max";
+  }
   if (row[1] === "audience") {
     if (submission[10] !== "live-reply-v1") {
       queue.getRange(index + 2, 5).setValue("已取消");
@@ -875,6 +946,40 @@ function liveStageTag(book, rawSheet, row) {
   if (!header) rawSheet.getRange(1, 16).setValue("場次 ID");
   rawSheet.getRange(row, 16).setValue(active[0]);
 }
+function liveRecordSongs_(state, request) {
+  // A review can send the original setlist order. Never reorder surviving marks.
+  const kept = state.doneIds.filter(id => request.doneIds.includes(id));
+  const added = request.doneIds.filter(id => !kept.includes(id));
+  const now = Utilities.formatDate(new Date(), "Asia/Taipei", "yyyy-MM-dd HH:mm:ss");
+  const previous = state.sungTimes || [];
+  state.sungTimes = kept.map(id => previous[state.doneIds.indexOf(id)] || "")
+    .concat(added.map(() => now));
+  state.doneIds = kept.concat(added);
+}
+
+// Only the current show can change. Reconcile its trailing block under the write lock.
+function liveSyncSongs_(book, show, state) {
+  const sheet = book.getSheetByName("LIVE 實唱紀錄");
+  if (!sheet || sheet.getRange(1,10).getValue() !== "場次 ID") throw Error("請檢查 LIVE 實唱紀錄");
+  const last = sheet.getLastRow();
+  const keys = last > 1 ? sheet.getRange(2,10,last-1,1).getValues().flat() : [];
+  const start = keys.indexOf(show.id);
+  if (start >= 0 && keys.slice(start).some(id => id !== show.id)) throw Error("本場紀錄不在末端，請檢查排序");
+  const first = start < 0 ? last + 1 : start + 2;
+  const rows = state.doneIds.map((id, i) => {
+    const song = show.items.find(item => item.song.id === id).song;
+    const at = (state.sungTimes || [])[i] || "";
+    return [song.title, "第 " + show.sequence + " 場", show.location, show.date.slice(0,10),
+      i+1, at, song.artist || "", at ? "已登記" : "未記時", id, show.id]
+      .map(v => typeof v === "string" && /^\s*[=+@-]/.test(v) ? "'" + v : v);
+  });
+  while (rows.length < last - first + 1) rows.push(Array(10).fill(""));
+  if (!rows.length) return;
+  const extra = first + rows.length - 1 - sheet.getMaxRows();
+  if (extra > 0) sheet.insertRowsAfter(sheet.getMaxRows(), Math.max(100, extra));
+  sheet.getRange(first,1,rows.length,10).setValues(rows);
+}
+
 function liveStageOperation(request, book) {
   const shows = liveRows(book, "LIVE 演出資料", 3).filter(function (r) { return r[0]; }).map(function (r) { return JSON.parse(r[1]); });
   const show = request.showId ? shows.find(function (s) { return s.id === request.showId; }) : (shows.find(function (s) { return s.status === "current"; }) || shows.find(function (s) { return s.status === "next"; }) || shows[shows.length - 1]);
@@ -891,7 +996,7 @@ function liveStageOperation(request, book) {
   if (request.operation === "stageRead") {
     const library = liveRows(book, "歌曲主資料", 19);
     return {ok: true, shows: shows.map(function (s) { return {id:s.id, sequence:s.sequence, status:s.status}; }),
-      show: {id:show.id,sequence:show.sequence,date:show.date,location:show.location,status:show.status,songs:show.items.map(function (item) {
+      show: {id:show.id,theme:show.theme,sequence:show.sequence,date:show.date,location:show.location,status:show.status,songs:show.items.map(function (item) {
         const row = library.find(function (r) { return r[0] === item.song.id; });
         const urls = String(row ? row[9] || "" : "").split(/\s+/).filter(function (url) { return url && liveSafeLyrics(url) === url; });
         return {id:item.song.id,title:item.song.title,artist:item.song.artist,urls:urls,backingRevision:liveStageHash(row ? row[9] || "" : "")};
@@ -942,12 +1047,16 @@ function liveStageOperation(request, book) {
     const ids = show.items.map(function (item) {return item.song.id;});
     if (show.status === "performed" || typeof request.songId !== "string" || (request.songId && ids.indexOf(request.songId)<0) || !Array.isArray(request.doneIds) || request.doneIds.some(function(id){return ids.indexOf(id)<0;}) || !request.overrides || typeof request.overrides !== "object" || Array.isArray(request.overrides)) return {ok:false};
     if(Object.keys(request.overrides).some(function(id){return ids.indexOf(id)<0 || liveSafeLyrics(request.overrides[id]) !== request.overrides[id] || !request.overrides[id];}))return {ok:false};
-    state.songId=request.songId; state.doneIds=request.doneIds; state.overrides=request.overrides;
+    if (new Set(request.doneIds).size !== request.doneIds.length) return {ok:false};
+    if (show.status === "current") liveRecordSongs_(state, request);
+    else state.doneIds=request.doneIds;
+    state.songId=request.songId; state.overrides=request.overrides;
   } else return {ok:false};
   let sheet = book.getSheetByName("LIVE 演出工作台");
   if(!sheet){sheet=book.insertSheet("LIVE 演出工作台");sheet.getRange(1,1,1,3).setValues([["場次 ID","工作台 JSON","更新時間"]]);sheet.setFrozenRows(1);}
   const row = [show.id,JSON.stringify(state),new Date().toISOString()];
   sheet.getRange(stateIndex < 0 ? sheet.getLastRow()+1 : stateIndex+2,1,1,3).setValues([row]);
+  if (show.status === "current" && request.action === "progress") liveSyncSongs_(book,show,state);
   return {ok:true,state:state,revision:liveStageHash(row)};
 }
 
@@ -980,7 +1089,7 @@ function liveShowAction(request, book) {
   const status = action === "publish" ? "next" : action === "start" ? "current" : action === "finish" ? "performed" : "draft";
   if (show.status !== status) {
     const updated = shows.map(function(s){return s.id === show.id ? Object.assign({},s,{status:status,overrideWarnings:[]}) : s;});
-    const saved = liveAdminOperation({operation:"adminSave",revision:liveRevision(liveRows(book,"歌曲主資料",19),rows),changes:{songs:[],shows:updated,submissions:[]}},book);
+    const saved = liveAdminOperation({operation:"adminSave",revision:liveRevision(liveRows(book,"歌曲主資料",19),rows,book),changes:{songs:[],shows:updated,submissions:[]}},book);
     if (!saved.ok) return {ok:false,error:"場次保存未完成，請重新載入確認後重試。",conflict:!!saved.conflict};
   }
   // Repair stale capture flags, including flags belonging to deleted shows.
@@ -996,6 +1105,11 @@ function liveShowAction(request, book) {
   });
   if(action==="start") {
     const state=index<0 ? {songId:show.items[0] ? show.items[0].song.id : "",doneIds:[],overrides:{},capturing:false} : JSON.parse(states[index][1]);
+    if (show.status === "next" && state.doneIds.length) {
+      state.rehearsalIds = state.doneIds;
+      state.doneIds = [];
+      state.sungTimes = [];
+    }
     state.capturing=true;
     sheet.getRange(index<0?sheet.getLastRow()+1:index+2,1,1,3).setValues([[show.id,JSON.stringify(state),new Date().toISOString()]]);
   }
@@ -1097,13 +1211,47 @@ function liveQueuePublishedShow(book,show) {
             if (
               r[2] === "點歌" &&
               !subscribers.some(function (subscriber) { return String(subscriber[1]).toLowerCase() === String(r[5]).trim().toLowerCase(); }) &&
+              (show.mode==="modules" ? (show.requestIds||[]).includes(r[0]) && show.items.some(i=>i.slot==="點歌") :
               show.items.some(function (item) {
                 return (
                   liveSongKey(item.song.title, item.song.artist) ===
                   liveSongKey(r[7], r[8])
                 );
-              })
+              }))
             )
               liveQueueNotice(book, "audience", r[0], show.id);
           });
+}
+
+
+// Only the owner can enqueue a link, after checking the locked stage record.
+// Keep contact data in the original intake row; no files or permissions change.
+function liveReplayData(book,id,showId) {
+  const raw=liveRows(book,"互動原始紀錄",15).find(r=>r[0]===id);
+  const progress=liveRows(book,"LIVE 點歌進度",5).find(r=>r[0]===id);
+  const record=liveRows(book,"LIVE 演出資料",3).find(r=>r[0]===showId);
+  const stage=liveRows(book,"LIVE 演出工作台",3).find(r=>r[0]===showId);
+  if(!raw||!progress||!record||!stage||raw[2]!=="點歌"||raw[10]!=="live-reply-v1"||
+     !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(raw[5])||
+     progress[2]!==true||!progress[3]||liveSafeLyrics(progress[3])!==progress[3])return null;
+  const show=JSON.parse(record[1]);
+  if(show.status!=="performed"||!(show.requestIds||[]).includes(id)||
+     !show.items.some(i=>i.slot==="點歌"&&i.song.id===progress[1])||
+     !JSON.parse(stage[1]).doneIds.includes(progress[1]))return null;
+  return {address:raw[5],url:progress[3],sequence:show.sequence};
+}
+function liveReplay(request,book) {
+  if(!liveNotificationsEnabled())return {ok:false,error:"寄信服務尚未啟用。"};
+  const item=liveReplayData(book,request.id,request.showId);
+  if(!item||item.url!==request.url||item.address!==request.address)return {ok:false,error:"請核對已儲存的影片、收件人和實唱紀錄。"};
+  const list=liveRows(book,"LIVE 點歌進度",5);
+  const i=list.findIndex(r=>r[0]===request.id);
+  if(list[i][4])return {ok:false,error:"已有寄送紀錄，請重新載入。"};
+  liveQueueNotice(book,"replay",request.id,request.showId);
+  const q=liveRows(book,"LIVE 通知佇列",9);
+  const index=q.findIndex(r=>r[1]==="replay"&&r[2]===request.id&&r[3]===request.showId);
+  if(index<0||q[index][4]!=="待寄送")return {ok:false,error:"請核對寄送紀錄。"};
+  book.getSheetByName("LIVE 通知佇列").getRange(index+2,9).setValue(liveStageHash([item.url,item.address]));
+  book.getSheetByName("LIVE 點歌進度").getRange(i+2,5).setValue("待寄送");
+  return {ok:true};
 }

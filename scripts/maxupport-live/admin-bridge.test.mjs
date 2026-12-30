@@ -53,7 +53,8 @@ function harness(enabled = false) {
     const rows = tables[name];
     if (!rows) return null;
     return {
-      getLastRow: () => rows.length,
+      getLastRow: () => rows.findLastIndex(row => row?.some(cell => cell !== "" && cell != null)) + 1,
+      getMaxRows: () => 1500,
       setFrozenRows: () => {},
       deleteRow: (r) => rows.splice(r - 1, 1),
       getRange: (r, c, h = 1, w = 1) => ({
@@ -97,6 +98,7 @@ function harness(enabled = false) {
       }),
     },
     Utilities: {
+      formatDate: (date, tz, fmt) => { assert.equal(tz, "Asia/Taipei"); assert.equal(fmt,"yyyy-MM-dd HH:mm:ss"); return new Date(+date+28800000).toISOString().slice(0,19).replace("T"," "); },
       base64Decode: value => [...Buffer.from(value,"base64")],
       DigestAlgorithm: { SHA_256: "sha256" },
       Charset: { UTF_8: "utf8" },
@@ -112,6 +114,7 @@ function harness(enabled = false) {
     JSON.parse(JSON.stringify(context.liveAdminOperation(request, book)));
   return {
     call,
+    replay: request=>context.liveReplay(request,book),
     stage: (request) => JSON.parse(JSON.stringify(context.liveStageOperation(request, book))),
     tagStage: (row) => context.liveStageTag(book, book.getSheetByName("互動原始紀錄"), row),
     service: (request) => JSON.parse(JSON.stringify(context.liveServiceOperation(request, book))),
@@ -551,4 +554,102 @@ test("new show writes reject two-at-once and active cycles, leaving existing dra
  const save=items=>h.call({operation:"adminSave",revision:h.call({operation:"adminRead"}).revision,changes:{songs:[],submissions:[],shows:items}});
  assert.equal(save(shows).ok,false);assert.equal(save([shows[0]]).ok,true);
  assert.equal(save(shows).ok,false);assert.equal(h.call({operation:"adminRead"}).shows.length,1);
+});
+
+test("group changes use stable IDs, preserve master sheet and reject concurrent checkbox edits",()=>{
+ const h=harness();
+ h.tables["LIVE 歌單模組"]=[["歌曲 ID"],["other"],["S001","歌","歌手",false,false,false,false,false,false,false]];
+ h.tables.歌曲主資料[1][12]=42;
+ const master=JSON.stringify(h.tables.歌曲主資料);
+ const cmd={operation:"adminSave",revision:h.call({operation:"adminRead"}).revision,changes:{songs:[],shows:null,submissions:[],tags:[{id:"S001",flags:[true,true,false,false,false,false,false]}]}};
+ h.tables["LIVE 歌單模組"][1][4]=true;
+ assert.equal(h.call(cmd).conflict,true);
+ cmd.revision=h.call({operation:"adminRead"}).revision;
+ assert.equal(h.call(cmd).ok,true);
+ assert.equal(h.tables["LIVE 歌單模組"][2][3],true);
+ assert.equal(JSON.stringify(h.tables.歌曲主資料),master);
+});
+test("practice, locked performance, owner-confirmed replay and mail receipt are separate from public show",()=>{
+ const h=harness(true);
+ const raw=h.tables.互動原始紀錄[1];
+ raw[2]="點歌";raw[7]="歌";raw[8]="歌手";
+ const url="https://example.org/replay";
+ const practice={ready:true,songId:"S001",video:url,sent:false};
+ const save=()=>h.call({operation:"adminSave",revision:h.call({operation:"adminRead"}).revision,changes:{songs:[],shows:null,submissions:[{id:"raw-1",action:"practice",practice}]}});
+ assert.equal(save().ok,true);
+ const show={id:"s",sequence:6,status:"performed",mode:"modules",theme:"youth",requestIds:["raw-1"],items:[{slot:"點歌",song:{id:"S001"}}]};
+ h.tables["LIVE 演出資料"]=[["場次 ID"],["s",JSON.stringify(show),"stamp"]];
+ h.tables["LIVE 演出工作台"]=[["場次 ID"],["s",JSON.stringify({doneIds:[]})]];
+ const request={showId:"s",id:"raw-1",url,address:raw[5]};
+ assert.equal(h.replay(request).ok,false);
+ h.tables["LIVE 演出工作台"][1][1]=JSON.stringify({doneIds:["S001"]});
+ assert.equal(h.replay({...request,address:"wrong@example.org"}).ok,false);
+ assert.equal(h.replay(request).ok,true);
+ assert.equal(h.replay(request).ok,false);
+ const mail=h.notification({operation:"notificationClaim"}).mail;
+ assert.equal(mail.to,raw[5]);
+ assert.ok(mail.body.includes(url));
+ assert.equal(h.notification({operation:"notificationResult",id:mail.id,status:"已寄送"}).ok,true);
+ assert.equal(h.call({operation:"adminRead"}).practice[0][4],"已寄送");
+ const out=h.call({operation:"publicRead"});
+ assert.equal(out.shows[0].theme,"youth");
+ assert.doesNotMatch(JSON.stringify(out),/raw-1|private@example|replay/);
+ assert.equal(h.tables["LIVE 演出資料"][1][2],"stamp");
+});
+
+function concert() {
+  const h = harness(), show = seedStage(h);
+  show.items.push(...["B","C","D"].map(id=>({song:{id,title:id,artist:"Singer"},slot:"機動"})));
+  h.tables["LIVE 演出資料"][1][1]=JSON.stringify(show);
+  const log=h.tables["LIVE 實唱紀錄"]=[Array(9).fill("").concat("場次 ID"),["舊場次","","","","","","","","B","old"]];
+  const read=()=>h.stage({operation:"stageRead",showId:show.id});
+  const mark=(doneIds,revision=read().revision)=>h.stage({operation:"stageSave",action:"progress",showId:show.id,revision,songId:doneIds.at(-1)||"",doneIds,overrides:{}});
+  const action=action=>h.action({showId:show.id,action});
+  return {h,show,log,read,mark,action};
+}
+test("排練與正式分開，依標記順序保存，結案重新排序、重試、取消與補登",()=>{
+  const {log,read,mark,action}=concert();
+  assert.equal(mark(["D"]).ok,true);
+  assert.equal(log.length,2);
+  assert.equal(action("publish").ok,true);
+  assert.equal(action("start").ok,true);
+  assert.deepEqual(read().state.doneIds,[]);
+  const first=read().revision;
+  assert.equal(mark(["C"],first).ok,true);
+  assert.equal(mark(["C"],first).conflict,true);
+  assert.equal(mark(["C","C"]).ok,false);
+  assert.equal(action("start").ok,true);
+  assert.equal(mark(["C","B"]).ok,true);
+  const at=log[2][5];
+  assert.match(at,/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
+  assert.equal(mark(["B","C","D"]).ok,true);
+  assert.deepEqual(read().state.doneIds,["C","B","D"]);
+  assert.equal(log[2][5],at);
+  assert.deepEqual(log.slice(2).map(r=>r[4]),[1,2,3]);
+  assert.equal(mark(["B","D"]).ok,true);
+  assert.equal(log[4][0],"");
+  assert.equal(mark(["B","D","C"]).ok,true);
+  assert.equal(mark(["B","C","D"]).ok,true);
+  assert.deepEqual(log.slice(2).map(r=>r[0]),["B","D","C"]);
+  assert.equal(log[1][0],"舊場次");
+  assert.equal(action("finish").ok,true);
+  assert.equal(mark([]).ok,false);
+  assert.equal(log.length,5);
+});
+test("取消全部僅清空當場，寫入中斷後再次存檔修復，保護公式與歷史",()=>{
+  const {h,log,read,mark,show}=concert();
+  show.status="current";show.location="=1+2";
+  h.tables["LIVE 演出資料"][1][1]=JSON.stringify(show);
+  mark(["B"]);mark([]);
+  assert.equal(log[2][0],"");
+  assert.equal(log[1][0],"舊場次");
+  log[0][9]="";
+  assert.throws(()=>mark(["D"]),/實唱紀錄/);
+  const time=read().state.sungTimes[0];
+  log[0][9]="場次 ID";
+  mark(["D"]);
+  assert.equal(log[2][5],time);
+  assert.equal(log[2][2],"'=1+2");
+  assert.equal(log[2][9],show.id);
+  assert.equal(h.tables["LIVE 通知佇列"],undefined);
 });

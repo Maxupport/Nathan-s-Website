@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Maxupport LIVE｜離線歌單</title>
+  <style>
+    body {
+      font: 18px/1.5 system-ui;
+      color: #193944;
+      background: #f7f5ed;
+      max-width: 1000px;
+      margin: auto;
+      padding: 20px;
+    }
+    header,
+    .current {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+    header {
+      justify-content: space-between;
+      color: #923323;
+    }
+    button {
+      border: 1px solid #b8cbbf;
+      border-radius: 12px;
+      color: inherit;
+      background: #fffef8;
+      font: inherit;
+      min-height: 54px;
+      padding: 10px 14px;
+      touch-action: manipulation;
+    }
+    h1 {
+      font-size: 24px;
+      margin: 0;
+    }
+    h2 {
+      margin: 0;
+      font-size: 22px;
+    }
+    #list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(200px, 42%), 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+    #list button {
+      text-align: left;
+      overflow-wrap: anywhere;
+    }
+    small {
+      display: block;
+    }
+    button[aria-pressed="true"],
+    #done {
+      background: #21553d;
+      color: white;
+    }
+    [hidden] {
+      display: none;
+    }
+    #alert {
+      color: #923323;
+    }
+  </style>
+  <header>
+    <h1>Maxupport LIVE · 離線歌單</h1>
+    <button id="retry">重新連線</button>
+  </header>
+  <p role="status" id="status">請先連線登入，開啟本場工作台備妥歌單。</p>
+  <p role="alert" id="alert"></p>
+  <section class="current" hidden>
+    <h2></h2>
+    <button id="done">唱完了</button>
+  </section>
+  <div id="list"></div>
+  <p>
+    請保持本分頁開啟，恢復連線後會回到工作台補傳。伴奏、歌詞與留言仍需網路。
+  </p>
+  <script>
+    "use strict";
+    const el = (id) => document.getElementById(id);
+    const tabKey = "live-stage:tab:v1";
+    let active = false;
+    function init() {
+      if (location.pathname !== "/live/stage") return;
+      const snapshot = JSON.parse(sessionStorage.getItem(tabKey) || "null");
+      const requested = new URLSearchParams(location.search).get("show");
+      if (
+        !snapshot ||
+        (requested && requested !== snapshot.show) ||
+        Date.now() - snapshot.at > 12 * 3600000 ||
+        Number(localStorage.getItem("live-stage:logout")) >= snapshot.at
+      )
+        return;
+      const { show, sequence, songs } = snapshot;
+      const prefix = "live-stage:done:v1:" + encodeURIComponent(show) + ":";
+      const viewKey = "live-performance-song-" + show;
+      let selected = sessionStorage.getItem(viewKey);
+      if (!songs.some((s) => s.id === selected)) selected = songs[0]?.id;
+      function draw() {
+        const done = new Set(snapshot.done);
+        const edits = Object.keys(localStorage)
+          .filter((key) => key.startsWith(prefix))
+          .map((key) => JSON.parse(localStorage.getItem(key)))
+          .sort((a, b) => a.at - b.at);
+        for (const edit of edits)
+          if (edit.done) done.add(edit.id);
+          else done.delete(edit.id);
+        el("status").textContent =
+          "第 " +
+          sequence +
+          " 場 · 已唱 " +
+          done.size +
+          "/" +
+          songs.length +
+          " · " +
+          edits.length +
+          " 筆待同步";
+        const current = songs.find((s) => s.id === selected);
+        if (!current) return;
+        document.querySelector("section").hidden = false;
+        document.querySelector("h2").textContent = current.title;
+        el("done").textContent = done.has(selected) ? "取消已唱" : "唱完了";
+        el("done").onclick = () => {
+          try {
+            const at = Date.now();
+            localStorage.setItem(
+              prefix + at + ":" + crypto.randomUUID(),
+              JSON.stringify({ id: selected, done: !done.has(selected), at }),
+            );
+            draw();
+          } catch {
+            el("alert").textContent = "本機未能記錄，請確認儲存空間。";
+          }
+        };
+        el("list").replaceChildren();
+        for (const song of [...songs].sort(
+          (a, b) => Number(done.has(a.id)) - Number(done.has(b.id)),
+        )) {
+          const button = document.createElement("button");
+          button.textContent = (done.has(song.id) ? "✓ " : "") + song.title;
+          button.setAttribute("aria-pressed", String(song.id === selected));
+          const artist = document.createElement("small");
+          artist.textContent = song.artist;
+          button.append(artist);
+          button.onclick = () => {
+            selected = song.id;
+            sessionStorage.setItem(viewKey, selected);
+            draw();
+          };
+          el("list").append(button);
+        }
+      }
+      draw();
+      active = true;
+      window.addEventListener("storage", (event) => {
+        if (event.key === "live-stage:logout") {
+          sessionStorage.removeItem(tabKey);
+          location.reload();
+        } else if (event.key?.startsWith(prefix)) draw();
+      });
+    }
+    try {
+      init();
+    } catch {
+      el("alert").textContent = "無法讀取本機紀錄，請恢復連線。";
+    }
+    let checking = false;
+    async function retry() {
+      if (checking) return;
+      checking = true;
+      try {
+        if (!navigator.onLine) throw Error();
+        const res = await fetch(location.href, {
+          method: "HEAD",
+          cache: "no-store",
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!res.ok) throw Error();
+        location.reload();
+      } catch {
+        el("alert").textContent = "仍無法連線，請保留本頁。";
+      } finally {
+        checking = false;
+      }
+    }
+    el("retry").onclick = retry;
+    window.addEventListener("online", retry);
+    if (active)
+      setInterval(() => {
+        if (navigator.onLine && !document.hidden) void retry();
+      }, 10000);
+  </script>
+</html>
