@@ -637,7 +637,7 @@ test("排練與正式分開，依標記順序保存，結案重新排序、重�
   assert.equal(log.length,5);
 });
 test("取消全部僅清空當場，寫入中斷後再次存檔修復，保護公式與歷史",()=>{
-  const {h,log,read,mark,action,show}=concert();
+  const {h,log,read,mark,show}=concert();
   show.status="current";show.location="=1+2";
   h.tables["LIVE 演出資料"][1][1]=JSON.stringify(show);
   mark(["B"]);mark([]);
