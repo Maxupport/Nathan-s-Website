@@ -1,4 +1,6 @@
 "use client";
+import TalkingClock from "./TalkingClock";
+import {isTheme} from "@/lib/live/modules";
 import StageHealth,{requestStage,type Health} from "./StageHealth";
 import {enqueue,flush,logoutKey,pending,prefix,reconcile,recordIssue,remember,snapshotKey} from "@/lib/live/stage-offline";
 import SungReview from "./SungReview";
@@ -261,6 +263,7 @@ export default function StageWorkspace({initialShowId}:{initialShowId:string}){
     <nav className="live-performance-mobile-tabs" aria-label="工作台分區"><button aria-pressed={mobileTab==="songs"} onClick={()=>setMobileTab("songs")}>歌單與伴奏</button><button aria-pressed={mobileTab==="messages"} onClick={()=>setMobileTab("messages")}>觀眾留言（{queue.length}）</button></nav>
     <div className="live-performance-columns">
       <section className={'live-performance-panel '+(mobileTab==="songs"?'mobile-active':'')} aria-label="歌單與伴奏"><h2>歌單與伴奏 <small>{data.state.doneIds.length}/{data.show.songs.length} 已唱</small></h2>
+        {modern&&isTheme(data.show.theme)&&<TalkingClock key={"clock-"+data.show.id} id={data.show.id} theme={data.show.theme}/>}
         {modern&&song?<MusicDeck key={data.show.id} track={song.id} title={song.title+" · "+song.artist}
           url={accompaniment(song.id,song.urls)} onLyrics={openLyrics}
           lyricState={linkError?"error":!links?"loading":lyricsFor(song,links)?"ready":"missing"}

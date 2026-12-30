@@ -1,3 +1,4 @@
+import type {Group, Theme, Practice} from "./modules.ts";
 export const categories = [
   "台文",
   "華文",
@@ -16,6 +17,7 @@ export type Song = {
   lyricsUrl?: string;
   ready: boolean;
   hasBacking?: boolean;
+  groups?: Group[];
   showcase: boolean;
   serious: boolean;
   opener: boolean;
@@ -24,8 +26,8 @@ export const closingSong = {title: "晚安台灣", artist: "滅火器"} as const
 export function isClosingSong(song: Pick<Song, "title" | "artist">) {
   return songKey(song.title, song.artist) === songKey(closingSong.title, closingSong.artist);
 }
-export type Mode = "oldies" | "artist";
-export type Slot = "台文" | "英文" | "中國歌" | "專題" | "機動";
+export type Mode = "oldies" | "artist" | "modules";
+export type Slot = "招牌" | "主題" | "點歌" | "壓軸" | "台文" | "英文" | "中國歌" | "專題" | "機動";
 export type Item = { song: Song; slot: Slot };
 export type Show = {
   id: string;
@@ -34,6 +36,8 @@ export type Show = {
   location: string;
   copy: string;
   mode: Mode;
+  theme?: Theme;
+  requestIds?: string[];
   artist: string;
   items: Item[];
   status: "draft" | "next" | "current" | "performed";
@@ -92,6 +96,8 @@ export type Submission = {
   createdAt: string;
   status: "待處理" | "處理中" | "已完成";
   notification: string;
+  practice?: Practice;
+  delivery?: string;
 };
 
 // Deliberately independent demo classifications. Never synchronizes to the owner's Sheet.

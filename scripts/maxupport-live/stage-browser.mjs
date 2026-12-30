@@ -13,7 +13,11 @@ const ctx = await browser.newContext({
 const url = "http://127.0.0.1:43917";
 const page = await ctx.newPage();
 page.setDefaultTimeout(10000);
-page.on("pageerror", (e) => console.log("pageerror", e.message.slice(0, 150)));
+const browserErrors = [];
+page.on("pageerror", e => browserErrors.push(e.message.slice(0, 150)));
+page.on("console", msg => {
+  if (msg.text().includes("children with the same key")) browserErrors.push(msg.text());
+});
 const songs = [
   "小雨",
   "星空",
@@ -37,6 +41,7 @@ const songs = [
 const show = {
   songs,
   sequence: 5,
+  theme: "dream",
   status: "current",
   location: "測試場",
   date: "2026-12-28T16:00",
@@ -148,6 +153,12 @@ try {
       await page.evaluate(() => sessionStorage.getItem("live-stage:tab:v1"))
     ).includes("secret"),
   );
+  await click("提示 · 夢想永駐");
+  await see("街頭擺渡人 Max");
+  await click("開始計時");
+  await click("暫停計時");
+  await click("繼續計時");
+  await click("收合 · 夢想永駐");
   await see("開歌詞 ↗");
   const visits = () => page.evaluate(() => window.lyricVisits);
   const deck = page.locator(".stage-music");
@@ -231,6 +242,7 @@ try {
     await page.evaluate(() => sessionStorage.getItem("live-stage:tab:v1")),
     null,
   );
+  assert.deepEqual(browserErrors, []);
   console.log("expired session clears tab backup OK");
 } finally {
   await browser.close();

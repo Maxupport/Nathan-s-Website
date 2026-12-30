@@ -21,6 +21,7 @@ type Store = {
   intakeEnabled: boolean;
   preview: boolean;
   managed: boolean;
+  modulesEnabled: boolean;
   loaded: boolean;
   saving: boolean;
   dirty: boolean;
@@ -73,7 +74,7 @@ export default function LiveProvider({
     : null;
   const dirty = Boolean(
     changes &&
-    (changes.songs.length || changes.shows || changes.submissions.length),
+    (changes.tags?.length || changes.songs.length || changes.shows || changes.submissions.length),
   );
   async function refreshAdmin(discard = false) {
     if (!managed || refreshing.current || savingNow.current) return;
@@ -169,7 +170,7 @@ export default function LiveProvider({
         const original = snapshot.shows.find(s => s.id === show.id);
         return original?.performedIds ? {...original, recordImage: show.recordImage ?? original.recordImage} : show;
       }) : snapshot.shows;
-      setBaseline({ ...snapshot, closedShowIds: baseline.closedShowIds, shows: persistedShows, revision: result.revision });
+      setBaseline({ ...snapshot, modulesEnabled:baseline.modulesEnabled, closedShowIds: baseline.closedShowIds, shows: persistedShows, revision: result.revision });
       rawSetShows((old) => old.map((show) => {
         const saved = persistedShows.find((s) => s.id === show.id);
         return show.status === "performed" && saved?.recordImage ? {...show, recordImage: saved.recordImage} : show;
@@ -194,6 +195,7 @@ export default function LiveProvider({
         saving,
         dirty,
         syncMessage,
+        modulesEnabled: !!baseline?.modulesEnabled,
         closedShowIds: baseline?.closedShowIds ?? [],
         refreshAdmin,
         saveAdmin,

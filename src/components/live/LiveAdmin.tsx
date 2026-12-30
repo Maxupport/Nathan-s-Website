@@ -22,6 +22,7 @@ import { useState, useEffect, useEffectEvent, useCallback, type FormEvent } from
 import {
   categories,
   drawable,
+  isClosingSong,
   drawWithRefill,
   drawShowDrafts,
   previousIds,
@@ -33,14 +34,18 @@ import {
   type Slot,
   type Song,
 } from "@/lib/live/model";
+import {ModuleAdmin,PracticeQueue,ThemeSelect} from "./ModuleAdmin";
+import {drawModules,redrawBlock,moduleDraft,moduleWarnings,names,rotation,prepared,type Theme} from "@/lib/live/modules";
 import ShowOperations from "./ShowOperations";
 import CloseoutPanel from "./CloseoutPanel";
 import ServiceLinkAdmin from "./ServiceLinkAdmin";
 import { useLive } from "./LiveProvider";
 
-type Tab = "shows" | "songs" | "inbox" | "services";
+type Tab = "modules" | "requests" | "shows" | "songs" | "inbox" | "services";
 const tabs: Array<{ key: Tab; label: string; icon: typeof Inbox }> = [
   { key: "shows", label: "演出與歌單", icon: ListMusic },
+  { key:"modules",label:"歌單模組",icon:Music2 },
+  { key:"requests",label:"點歌練習",icon:ListMusic },
   { key: "songs", label: "歌曲資料庫", icon: Music2 },
   { key: "services", label: "服務連結設定", icon: ArrowUpRight },
   { key: "inbox", label: "觀眾收件匣", icon: Inbox },
@@ -48,7 +53,7 @@ const tabs: Array<{ key: Tab; label: string; icon: typeof Inbox }> = [
 export default function LiveAdmin() {
   const {
     songs,
-    closedShowIds,
+    closedShowIds,modulesEnabled,
     setSongs,
     shows,
     setShows,
@@ -91,6 +96,11 @@ export default function LiveAdmin() {
   const changeCloseoutDirty=useCallback((value:boolean)=>setCloseoutDirty(value),[]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [drawMode, setDrawMode] = useState<Mode>("oldies");
+  const [legacy,setLegacy]=useState(false);
+  const [choice,setChoice]=useState<Theme>();
+  const suggested=rotation(shows);
+  const theme=choice??suggested;
+  const modular=modulesEnabled&&!legacy;
   const [drawArtist, setDrawArtist] = useState("");
   const [drawing, setDrawing] = useState(false);
   const show = shows.find((s) => s.id === selected) ?? shows[0];
@@ -112,6 +122,7 @@ export default function LiveAdmin() {
   }
   function move(from: number, to: number) {
     if (!show || !editable || to < 0 || to >= show.items.length) return;
+    if(show.theme&&(isClosingSong(show.items[from].song)||isClosingSong(show.items[to].song)))return;
     const items = [...show.items];
     const [item] = items.splice(from, 1);
     items.splice(to, 0, item);
@@ -123,7 +134,7 @@ export default function LiveAdmin() {
     if (unclosedShow) {setSelected(unclosedShow.id);setNotice("上一場尚未完成結案。資料可留白，完成結案後即可安排下一場。");return;}
     setDrawing(true);
     try {
-      const drafts = drawShowDrafts(songs, shows, drawMode, drawArtist);
+      const drafts = modular?[moduleDraft(songs,shows,theme,submissions)]:drawShowDrafts(songs, shows, drawMode, drawArtist);
       const nextShows = [...shows, ...drafts];
       setSelected(drafts[0].id);
       if (managed) {
@@ -133,9 +144,10 @@ export default function LiveAdmin() {
           return;
         }
       } else setShows(nextShows);
-      const incomplete = drafts.some((draft) => warnings(draft, songs, excluded).length);
-      const repeats = drafts[0].items.slice(0,-1).filter(i=>excluded.includes(i.song.id)).map(i=>i.song.title);
-      const extra = drafts[0].items.slice(0,-1).filter(i=>i.slot==="機動").map(i=>i.song.title);
+      setChoice(undefined);
+      const incomplete = drafts.some(draft=>draft.theme?moduleWarnings(draft,songs).length:warnings(draft,songs,excluded).length);
+      const repeats = drafts[0].items.slice(0,-1).filter(i=>i.slot==="招牌"?lastPerformed?.performedIds?.includes(i.song.id):i.slot!=="點歌"&&excluded.includes(i.song.id)).map(i=>i.song.title);
+      const extra = drafts[0].items.slice(0,modular?8:-1).filter(i=>i.slot==="機動").map(i=>i.song.title);
       setNotice(`已抽出並${managed ? "儲存" : "建立"} ${drafts.length} 份可編輯歌單。${repeats.length ? "近期遞補："+repeats.join("、")+"。" : ""}${extra.length ? "機動補位："+extra.join("、")+"。" : ""}${incomplete ? "請確認下方配置與近期重唱提醒，可再調整。" : "可以直接調整順序與替換歌曲。"}`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "無法建立歌單，請稍後重試。");
@@ -157,6 +169,7 @@ export default function LiveAdmin() {
       opener: false,
     };
     if (!song.title || !song.artist) return;
+    if(modulesEnabled)song.groups=[];
     setSongs((old) => [...old, song]);
     setAdding(false);
     setNotice(
@@ -385,6 +398,8 @@ export default function LiveAdmin() {
           </div>
         </div>
         <div hidden={tab !== "services"}><ServiceLinkAdmin managed={managed} /></div>
+        {tab==="modules"&&<ModuleAdmin/>}
+        {tab==="requests"&&<PracticeQueue/>}
         {tab === "shows" && (
           <>
             <div className="live-workspace-heading">
@@ -395,8 +410,14 @@ export default function LiveAdmin() {
             </div>
             <section className="live-panel live-build-panel" aria-label="一鍵建構歌單">
               <h2>{pendingShow ? `繼續第 ${pendingShow.sequence} 場` : unclosedShow ? "先完成上一場結案" : "安排一場新的演出"}</h2>
-              <p className="live-form-note">台文 2 · 英文 2 · 中國歌 2 · 專題 5 · 固定壓軸 1（晚安台灣／滅火器）；共 12 首，至少一首炫技。壓軸固定，其餘優先避開近三場。只抽可上場且有正式 YouTube 伴奏的歌曲，候選連結不列入。缺額先由同類最久沒唱的歌遞補，仍不足則補機動歌曲。</p>
+              {modulesEnabled&&!pendingShow&&!unclosedShow&&<label className="module-mode">抽歌方式<select value={legacy?"legacy":"modules"} onChange={e=>setLegacy(e.target.value==="legacy")}>
+                <option value="modules">招牌＋主題模組</option><option value="legacy">原有分類抽歌</option>
+              </select></label>}
+              {modular&&!pendingShow&&!unclosedShow&&<p>招牌 4 首 ＋ 主題 4 首 ＋ {prepared(songs,shows,submissions).length?"點歌 1 首 ＋ 機動 2 首":"機動 3 首（暫無已練好的點歌）"} ＋ 〈晚安台灣〉。</p>}
               <div className="live-generation">
+                {!pendingShow&&!unclosedShow&&(modular?<ThemeSelect value={theme} onChange={setChoice} suggested={suggested}/>:<>
+              <p className="live-form-note">台文 2 · 英文 2 · 中國歌 2 · 專題 5 · 固定壓軸 1（晚安台灣／滅火器）；共 12 首，至少一首炫技。壓軸固定，其餘優先避開近三場。只抽可上場且有正式 YouTube 伴奏的歌曲，候選連結不列入。缺額先由同類最久沒唱的歌遞補，仍不足則補機動歌曲。</p>
+
                 <label>新歌單的五首專題
                   <select value={drawMode} disabled={drawing} onChange={(event) => setDrawMode(event.target.value as Mode)}>
                     <option value="oldies">2010 年以前</option>
@@ -404,7 +425,8 @@ export default function LiveAdmin() {
                   </select>
                 </label>
                 {drawMode === "artist" && <label>專題歌手<input value={drawArtist} disabled={drawing} placeholder="輸入歌手名稱" onChange={(event) => setDrawArtist(event.target.value)} /></label>}
-                <button className="live-button" disabled={drawing || saving || (managed && dirty) || (drawMode === "artist" && !drawArtist.trim())} onClick={() => void newShow()}>
+                </>)}
+                <button className="live-button" disabled={drawing || saving || (managed && dirty) || (!pendingShow&&!unclosedShow&&!modular&&drawMode === "artist" && !drawArtist.trim())} onClick={() => void newShow()}>
                   <Sparkles size={18} />{drawing ? "正在抽歌與儲存…" : pendingShow ? "繼續處理現有場次" : unclosedShow ? "前往上一場結案" : "一鍵抽歌並安排一場"}
                 </button>
               </div>
@@ -454,6 +476,32 @@ export default function LiveAdmin() {
                   </div>
                   {["draft", "next"].includes(show.status) && <div><button className="live-button secondary" disabled={saving || drawing || (managed && dirty)} onClick={() => void deleteShow()}><Trash2 size={16} />{confirmDelete ? `確認刪除第 ${show.sequence} 場歌單` : "刪除這份未演出歌單"}</button>{confirmDelete && <><p role="alert">再次確認後會刪除此歌單；若已發布，觀眾頁的預告也會移除。</p><button className="live-button secondary" onClick={() => setConfirmDelete(false)}>取消刪除</button></>}</div>}
                   {show.status === "performed" && <div className="live-notice"><p>已演出紀錄已鎖定，不能修改或刪除。{show.performedIds && <>實唱 {show.performedIds.length} 首，紀錄圖保留原排歌單。</>}</p>{show.recordImage && <><a href={show.recordImage} target="_blank" rel="noreferrer">檢視演出紀錄圖</a><button className="live-button secondary" onClick={() => void downloadRecord(show.recordImage!, show.sequence)}>下載演出紀錄 PNG</button></>}</div>}
+                  {show.theme?<div className="module-admin">
+                    <h3>{names[show.theme]}</h3>
+                    <p>第 1 段招牌 · 第 2 段主題 · 第 3 段點歌、機動與壓軸</p>
+                    {editable&&<>
+                      {show.items.slice(0,8).some(i=>i.slot==="機動")&&<p role="status">組內歌曲不足，已用機動歌曲遞補。</p>}
+                      {moduleWarnings(show,songs).map((msg,i)=><p role="status" key={i}>{msg}</p>)}
+                      <div className="module-tags">
+                        {([0,1] as const).map(block=><button key={block} className="live-button secondary" onClick={()=>{
+                          try{
+                            updateShow({items:redrawBlock(show,songs,shows,block)});
+                            setNotice("已重抽第 "+(block+1)+" 段，其餘曲目不變。請儲存修改。");
+                          }catch(e){setNotice(e instanceof Error?e.message:"無法重抽")}
+                        }}>{block===0?"重抽第 1–4 首":"重抽第 5–8 首"}</button>)}
+                      </div>
+                      <details><summary>換主題或重抽這份草稿</summary>
+                        <div className="live-generation">
+                        <ThemeSelect value={choice??show.theme} suggested={suggested} onChange={setChoice}/>
+                        <button className="live-button secondary" onClick={()=>{
+                          try{
+                            updateShow(drawModules(songs,shows.filter(s=>s.id!==show.id),choice??show.theme!,submissions));
+                            setNotice("已重新抽取，日期和地點不變。請儲存修改。");
+                          }catch(e){setNotice(e instanceof Error?e.message:"抽歌失敗")}
+                        }}>重新抽 12 首</button></div>
+                      </details>
+                    </>}
+                  </div>:<>
                   <details className="live-redraw">
                   <summary>重新抽選這份草稿（會替換目前歌單）</summary>
                   <div className="live-generation">
@@ -509,11 +557,12 @@ export default function LiveAdmin() {
                   <p className="live-form-note">
                     台文 2 · 英文 2 · 中國歌 2 · 專題 5 · 固定壓軸 1（晚安台灣／滅火器）；共 12 首。可自由替換或調整順序，發布時採用目前歌單。
                   </p>
+                  </>}
                   <ol className="live-editor-list">
                     {show.items.map((item, index) => (
                       <li
                         key={`${index}-${item.song.id}`}
-                        draggable={editable}
+                        draggable={editable&&!(show.theme&&isClosingSong(item.song))}
                         onDragStart={(e) => {
                           e.dataTransfer.setData("text/plain", String(index));
                           setDragged(index);
@@ -547,22 +596,23 @@ export default function LiveAdmin() {
                           <div className="live-track-actions">
                             <button
                               aria-label={`上移 ${item.song.title}`}
-                              disabled={index === 0}
+                              disabled={index === 0||!!show.theme&&isClosingSong(item.song)}
                               onClick={() => move(index, index - 1)}
                             >
                               <ArrowUp size={15} />
                             </button>
                             <button
                               aria-label={`下移 ${item.song.title}`}
-                              disabled={index === show.items.length - 1}
+                              disabled={index >= show.items.length - (show.theme?2:1)}
                               onClick={() => move(index, index + 1)}
                             >
                               <ArrowDown size={15} />
                             </button>
                             <button
-                              aria-label={`移除 ${item.song.title}`}
+                              aria-label={`移除 ${item.song.title}`} disabled={!!show.theme&&isClosingSong(item.song)}
                               onClick={() =>
                                 updateShow({
+                                  ...(item.slot==="點歌"?{requestIds:[]}:{}),
                                   items: show.items.filter(
                                     (_, i) => i !== index,
                                   ),
@@ -587,7 +637,7 @@ export default function LiveAdmin() {
                           <option value="">
                             {managed ? "選擇歌曲" : "選擇示例歌曲"}
                           </option>
-                          {songs.map((s) => (
+                          {songs.filter(s=>!show.theme||(drawable(s)&&!isClosingSong(s)&&!show.items.some(i=>i.song.title.trim().toLowerCase()===s.title.trim().toLowerCase()))).map((s) => (
                             <option key={s.id} value={s.id}>
                               {s.title} — {s.artist}
                               {!s.ready ? "（不可上場）" : !s.hasBacking ? "（缺正式伴奏）" : ""}
@@ -598,10 +648,10 @@ export default function LiveAdmin() {
                       <label>
                         配置
                         <select
-                          value={slot}
+                          value={show.theme&&!(["招牌","主題","機動"].includes(slot))?"機動":slot}
                           onChange={(e) => setSlot(e.target.value as Slot)}
                         >
-                          {["台文", "英文", "中國歌", "專題", "機動"].map(
+                          {(show.theme?["招牌","主題","機動"]:["台文", "英文", "中國歌", "專題", "機動"]).map(
                             (s) => (
                               <option key={s}>{s}</option>
                             ),
@@ -613,7 +663,12 @@ export default function LiveAdmin() {
                         disabled={!replacement}
                         onClick={() => {
                           const song = songs.find((s) => s.id === replacement);
-                          if (song)
+                          if(song&&show.theme){
+                            if(!drawable(song)||isClosingSong(song)||show.items.some(i=>i.song.title.trim().toLowerCase()===song.title.trim().toLowerCase()))return;
+                            const items=[...show.items];
+                            items.splice(items.length-1,0,{song,slot:slot==="招牌"||slot==="主題"?slot:"機動"});
+                            updateShow({items});
+                          }else if (song)
                             updateShow({
                               items: [
                                 ...show.items,
